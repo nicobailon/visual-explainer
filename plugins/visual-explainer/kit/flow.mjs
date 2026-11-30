@@ -119,7 +119,7 @@ export function expandFlow(n, { errors, warnings, where, ref, callout = () => ""
     const db = k.attrs.shape === "db", subs = kids(k).filter((s) => s.name === "small");
     if (k.attrs.sub) subs.unshift({ attrs: {}, children: [{ text: esc(k.attrs.sub) }] });
     const title = k.children.filter((c) => c.name !== "small").map(textOf).join("").trim();
-    for (const [t, max] of [[title, 14], ...subs.map((s) => [textOf(s).trim(), 16])].map(([t, max]) => [t.replace(/\s+/g, " "), max]))
+    for (const [t, max] of [[title, 14], ...subs.map((s) => [textOf(s).trim(), 16])].map(([t, max]) => [t.replace(/[ \t\n\r]+/g, " "), max]))
       if (cells(t) > max) warnings.push(`${where(k)}: "${t}" is ${cells(t)} characters wide; a box ${max === 14 ? "title" : "sub line"} fits about ${max}, so shorten it and put a long name or path in the prose`);
     const ty = (subs.length ? 25 : 32) + (db ? 6 : 0);
     const shape = db ? `<path class="sh" d="M0 8V56A${W / 2} 8 0 0 0 ${W} 56V8"/><ellipse class="sh lid" cx="${W / 2}" cy="8" rx="${W / 2}" ry="8"/>` : `<rect class="sh" width="${W}" height="${H}" rx="6"/>`;

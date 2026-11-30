@@ -16,6 +16,7 @@ const box = (t, sub = "") => renderPage(page(`<figure><ve-flow label="l"><ve-nod
 assert.deepEqual(box("abcdefghijklmn", "deleteProject()1"), []);
 assert.deepEqual(box("세션 토큰 갱신"), []);
 assert.deepEqual(box("Auth\n          service"), []);
+assert.match(box("abcdefghijkl&nbsp;&nbsp;m").join(), /is 15 characters wide/); // SVG keeps &nbsp;, so it counts
 assert.match(box("abcdefghijklmno").join(), /"abcdefghijklmno" is 15 characters wide; a box title fits about 14/);
 assert.match(box("API", "토큰 저장소 위치 확인").join(), /"토큰 저장소 위치 확인" is 21 characters wide; a box sub line fits about 16/);
 
