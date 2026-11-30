@@ -87,7 +87,7 @@ A tag becomes the SVG it describes. Put `<ve-bars>` and `<ve-waffle>` in a `.kpi
 </figure>
 ```
 
-Flags: `key`, `hot`, `async`, `new`, `gone`. `data-s` and `data-ref` work as on drawn parts; each arrow with `data-s` gets a replay token. Arrow labels about 12 characters at most. Render errors name their line: `line 42 <ve-bar>: value="-3" is negative`.
+Flags: `key`, `hot`, `async`, `new`, `gone`. `data-s` and `data-ref` work as on drawn parts; each arrow with `data-s` gets a replay token. Arrow labels about 12 characters at most. A box title fits about 14 characters and a `sub` line about 16 (a CJK character counts as two): put a long name or path in the prose. Render errors name their line: `line 42 <ve-bar>: value="-3" is negative`.
 
 A state machine in the user's code: a `<script type="text/plain" model>` child walks it, and the render draws the arrows, the marks, and the replay (`machines.md`).
 

@@ -11,6 +11,8 @@ import { drawAuto, drawModel } from "./machine.mjs";
 const W = 140, H = 64, GY = 56, PAD = 16;
 const RX = 14, RT = 30; // a region's padding beside and below its nodes, and above them, where its label sits; two regions in adjacent rows keep GY − RX − RT apart
 const CH = 8.4; // one mono character of a 14-unit label
+// box text never wraps: a title (17 px) fits about 14 characters, a sub line (14 px mono) about 16; a wide character takes two
+const cells = (s) => s.length + (s.match(/[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFF60\uFFE0-\uFFE6]/g)?.length ?? 0);
 export const ifAttrs = (k, cls = "") => `${k.attrs["data-if"] ? ` data-if="${esc(k.attrs["data-if"])}"` : ""}${cls || k.ifOff ? ` class="${cls}${k.ifOff ? `${cls ? " " : ""}is-if-off` : ""}"` : ""}`;
 const flags = (k, base) => [base, ...["key", "new", "gone", "hot", "async", "breaks", "may-break", "bug-path"].filter((f) => f in k.attrs).map((f) => `is-${f}`)].join(" ");
 
@@ -117,6 +119,8 @@ export function expandFlow(n, { errors, warnings, where, ref, callout = () => ""
     const db = k.attrs.shape === "db", subs = kids(k).filter((s) => s.name === "small");
     if (k.attrs.sub) subs.unshift({ attrs: {}, children: [{ text: esc(k.attrs.sub) }] });
     const title = k.children.filter((c) => c.name !== "small").map(textOf).join("").trim();
+    for (const [t, max] of [[title, 14], ...subs.map((s) => [textOf(s).trim(), 16])].map(([t, max]) => [t.replace(/[ \t\n\r]+/g, " "), max]))
+      if (cells(t) > max) warnings.push(`${where(k)}: "${t}" is ${cells(t)} characters wide; a box ${max === 14 ? "title" : "sub line"} fits about ${max}, so shorten it and put a long name or path in the prose`);
     const ty = (subs.length ? 25 : 32) + (db ? 6 : 0);
     const shape = db ? `<path class="sh" d="M0 8V56A${W / 2} 8 0 0 0 ${W} 56V8"/><ellipse class="sh lid" cx="${W / 2}" cy="8" rx="${W / 2}" ry="8"/>` : `<rect class="sh" width="${W}" height="${H}" rx="6"/>`;
     // <small data-if="…"> lets one box show a different line under each answer
