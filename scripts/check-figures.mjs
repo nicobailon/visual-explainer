@@ -11,6 +11,14 @@ assert.deepEqual([...numbered.html.matchAll(/<span class="fig-n">([^<]*)<\/span>
 assert.match(numbered.html, /See <a href="#b">Fig\. 2<\/a> and <a href="#a">Fig\. 1<\/a>/);
 assert.equal(renderPage(numbered.html).html, numbered.html);
 
+// a <ve-flow> box title fits about 14 characters and a sub line about 16 (a CJK character takes two); longer text warns, and the drawing stays as written
+const box = (t, sub = "") => renderPage(page(`<figure><ve-flow label="l"><ve-node id="a" at="1 1"${sub && ` sub="${sub}"`}>${t}</ve-node></ve-flow></figure>`)).warnings;
+assert.deepEqual(box("abcdefghijklmn", "deleteProject()1"), []);
+assert.deepEqual(box("세션 토큰 갱신"), []);
+assert.deepEqual(box("Auth\n          service"), []);
+assert.match(box("abcdefghijklmno").join(), /"abcdefghijklmno" is 15 characters wide; a box title fits about 14/);
+assert.match(box("API", "토큰 저장소 위치 확인").join(), /"토큰 저장소 위치 확인" is 21 characters wide; a box sub line fits about 16/);
+
 assert.deepEqual(renderPage(page(`${fig("a")}<a href="#c"></a>`)).errors, ['line 2 <a>: href="#c" names no numbered <figure>']);
 assert.deepEqual(renderPage(page(`<details><summary>More</summary>\n${fig("a")}`)).errors, ["line 2 <details>: never closed; add </details>"]);
 assert.deepEqual(renderPage(page(`${fig("a")}\n</figure><p>ok</p>`)).errors, ["line 3 </figure>: closes nothing; remove it"]);
