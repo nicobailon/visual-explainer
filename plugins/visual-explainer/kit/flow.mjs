@@ -159,7 +159,10 @@ export function expandFlow(n, { errors, warnings, where, ref, callout = () => ""
     // of two vertical arrows side by side, the left one's label goes on its left, so the labels never cross the other arrow
     const left = lift ? side < 0 : vertical && off < 0, lx = vertical ? (left ? mx - 8 : mx + 8) : mx;
     if (vertical && e.attrs.label) { const span = need + 4; if (left) lo = Math.min(lo, lx - span); else hi = Math.max(hi, lx + span); }
-    const label = e.attrs.label ? `<text class="ve-el${vertical ? (left ? " l" : " r") : ""}"${r} x="${lx}" y="${vertical ? my + 5 : off > 0 ? my + 17 : my - 9}">${esc(e.attrs.label)}</text>` : "";
+    // the drawing grows to hold a label below its arrow (baseline, then descent and halo)
+    const ly = vertical ? my + 5 : off > 0 ? my + 17 : my - 9;
+    if (e.attrs.label) bot = Math.max(bot, ly + 6);
+    const label = e.attrs.label ? `<text class="ve-el${vertical ? (left ? " l" : " r") : ""}"${r} x="${lx}" y="${ly}">${esc(e.attrs.label)}</text>` : "";
     // labels and ✕ marks are drawn after every arrow, so their halo sits on any line that crosses them
     const marks = label + ("gone" in e.attrs ? `<text class="ve-x" x="${mx}" y="${my}">✕</text>` : "");
     return [`<g${ifAttrs(e)}><path class="${flags(e, "ve-e")}"${r}${draw} d="${d}"/></g>`, marks && `<g${ifAttrs(e)}>${marks}</g>`];

@@ -38,6 +38,10 @@ assert.match(wide.warnings.join(), /from a to b runs under box d/);
 const row4 = (edges) => route('<ve-node id="a" at="1 1">A</ve-node><ve-node id="b" at="2 1">B</ve-node><ve-node id="c" at="3 1">C</ve-node><ve-node id="d" at="4 1">D</ve-node>', edges);
 assert.match(row4('<ve-edge from="a" to="c"/><ve-edge from="b" to="d"/>').html, /viewBox="0 -42 964 166"[\s\S]*d="M86 16V-12H614V16"[\s\S]*d="M350 80V108H878V80"/);
 assert.deepEqual([...route('<ve-node id="a" at="1 1">A</ve-node><ve-node id="b" at="2 1">B</ve-node>', '<ve-edge from="a" to="b"/>'.repeat(4)).html.matchAll(/d="M156 ([\d.]+)H280"/g)].map((m) => +m[1]), [24, 40, 56, 72]);
+// a label below a hop past the last row stays inside the drawing
+const twoLow = route('<ve-node id="a" at="1 1">A</ve-node><ve-node id="b" at="2 1">B</ve-node><ve-node id="c" at="3 1">C</ve-node>', '<ve-edge from="a" to="c" label="first"/><ve-edge from="a" to="c" label="second"/>').html;
+const [, lowY, , lowH] = twoLow.match(/ve-flow"[^>]*viewBox="([^"]+)"/)[1].split(" ").map(Number);
+assert.ok(+twoLow.match(/<text class="ve-el"[^>]* y="([\d.]+)">second</)[1] + 6 <= lowY + lowH);
 
 // an arrow two columns over whose turns and column-gap steps all run under boxes crosses in the empty gap between rows; two such arrows never share one gap
 const rowGap = (extra = "") => renderPage(page(`<figure><ve-flow label="l"><ve-node id="a" at="1 1">A</ve-node><ve-node id="m" at="2 1">M</ve-node><ve-node id="n" at="2 2">N</ve-node><ve-node id="b" at="3 2">B</ve-node><ve-edge from="a" to="b" label="go"/>${extra}</ve-flow></figure>`));
