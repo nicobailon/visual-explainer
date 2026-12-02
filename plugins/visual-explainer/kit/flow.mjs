@@ -110,7 +110,9 @@ export function expandFlow(n, { errors, warnings, where, ref, callout = () => ""
     const left = lift ? side < 0 : vertical && off < 0, lx = vertical ? (left ? mx - 8 : mx + 8) : mx;
     if (vertical && e.attrs.label) { const span = e.attrs.label.length * CH + 4; if (left) lo = Math.min(lo, lx - span); else hi = Math.max(hi, lx + span); }
     const label = e.attrs.label ? `<text class="ve-el${vertical ? (left ? " l" : " r") : ""}"${r} x="${lx}" y="${vertical ? my + 5 : off > 0 ? my + 17 : my - 9}">${esc(e.attrs.label)}</text>` : "";
-    return `<g${ifAttrs(e)}><path class="${flags(e, "ve-e")}"${r}${draw} d="${d}"/>${label}${"gone" in e.attrs ? `<text class="ve-x" x="${mx}" y="${my}">✕</text>` : ""}</g>`;
+    // labels and ✕ marks are drawn after every arrow, so their halo sits on any line that crosses them
+    const marks = label + ("gone" in e.attrs ? `<text class="ve-x" x="${mx}" y="${my}">✕</text>` : "");
+    return [`<g${ifAttrs(e)}><path class="${flags(e, "ve-e")}"${r}${draw} d="${d}"/></g>`, marks && `<g${ifAttrs(e)}>${marks}</g>`];
   });
   const nodeSvg = [], callouts = [];
   for (const { k, x, y } of boxes.values()) {
@@ -126,9 +128,10 @@ export function expandFlow(n, { errors, warnings, where, ref, callout = () => ""
   }
   const x0 = Math.floor(lo), w = Math.ceil(hi) - x0;
   const y0 = Math.min(0, ...[...rects.values()].map((r) => r.y - 4));
-  const regionSvg = [...rects].map(([id, r]) => `<rect class="ve-bnd" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="8"/><text class="ve-bnd-t" x="${r.x + 12}" y="${r.y + 20}">${esc(r.k.attrs.label || id)}</text>`);
+  // a band's name goes with the arrow labels, after every arrow, so its halo sits on a line that crosses it
+  const regionSvg = [...rects].map(([id, r]) => [`<rect class="ve-bnd" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="8"/>`, `<text class="ve-bnd-t" x="${r.x + 12}" y="${r.y + 20}">${esc(r.k.attrs.label || id)}</text>`]);
   // tokens sit between the arrows and the boxes, so a token enters a box and leaves from the far side
   // on a page, 14-unit labels stay at 12 px or more on narrow screens, and a small drawing does not grow past 1.3×
   const size = page ? ` ve-flow" style="--min: ${Math.ceil((w * 12) / 14)}px; --max: ${Math.round(w * 1.3)}px` : "";
-  return `<div class="frame"><svg class="ve-svg${size}" viewBox="${x0} ${y0} ${w} ${height - y0}" role="img" aria-label="${esc(n.attrs.label || "")}">${regionSvg.join("")}${edgeSvg.join("")}${toks.join("")}${nodeSvg.join("")}${callouts.join("")}</svg></div>${n.machine?.proof ?? ""}`;
+  return `<div class="frame"><svg class="ve-svg${size}" viewBox="${x0} ${y0} ${w} ${height - y0}" role="img" aria-label="${esc(n.attrs.label || "")}">${regionSvg.map((g) => g[0]).join("")}${edgeSvg.map((g) => g[0]).join("")}${regionSvg.map((g) => g[1]).join("")}${edgeSvg.map((g) => g[1]).join("")}${toks.join("")}${nodeSvg.join("")}${callouts.join("")}</svg></div>${n.machine?.proof ?? ""}`;
 }
