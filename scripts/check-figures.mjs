@@ -98,6 +98,9 @@ const [, vy, , vh] = below.match(/ve-flow"[^>]*viewBox="([^"]+)"/)[1].split(" ")
 assert.ok(Math.max(...[...below.matchAll(/<tspan x="[\d.]+" y="([\d.]+)"/g)].map((m) => +m[1])) + 6 <= vy + vh);
 const machines = new URL("fixtures/machines/", import.meta.url).pathname;
 assert.deepEqual(renderPage(readFileSync(machines + "player.src.html", "utf8"), { root: machines + "repo" }).warnings, []);
+// a long label on the last leg of a fanning turn stays above the box it points to
+const diag = renderPage(page(`<figure><ve-flow label="l"><ve-node id="a" at="1 1">A</ve-node><ve-node id="b" at="2 2">B</ve-node><ve-node id="c" at="3 2">C</ve-node><ve-edge from="a" to="b" label="word word word word word word word word word word word word word word word word word word word word word word word word"/><ve-edge from="a" to="c" label="go"/></ve-flow></figure>`)).html;
+assert.ok(Math.max(...[...diag.matchAll(/<tspan x="[\d.]+" y="([\d.]+)"/g)].map((m) => +m[1])) + 6 <= +diag.match(/translate\([\d.]+ ([\d.]+)\)"><rect[^>]*\/><text[^>]*>B</)[1]);
 
 assert.deepEqual(renderPage(page(`${fig("a")}<a href="#c"></a>`)).errors, ['line 2 <a>: href="#c" names no numbered <figure>']);
 assert.deepEqual(renderPage(page(`<details><summary>More</summary>\n${fig("a")}`)).errors, ["line 2 <details>: never closed; add </details>"]);

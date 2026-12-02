@@ -99,8 +99,12 @@ export function expandFlow(n, { errors, warnings, where, ref, callout = () => ""
     n.machine = m;
   }
   // the gaps wait for a model's arrows, which replace the written ones, so their labels size them too; then the boxes take their places
+  // boxes with more than one labeled arrow out: their turning arrows put the label on their own last leg
+  const fanned = new Set(edges.filter((e) => e.attrs.label).map((e) => e.attrs.from).filter((f, i, all) => all.indexOf(f) !== i));
   // a label beside a vertical arrow sits between two rows: on a page that gap grows to hold its lines
-  const GY = page ? Math.max(GY0, ...edges.filter((e) => e.attrs.label && colOf.get(e.attrs.from) === colOf.get(e.attrs.to)).map((e) => labelLines(e.attrs.label).length * 17 + 22)) : GY0;
+  // and so does one beside the last leg of a fanning turn, which also runs down half its start box
+  const legRoom = (e) => (colOf.get(e.attrs.from) === colOf.get(e.attrs.to) ? 0 : fanned.has(e.attrs.from) && boxes.get(e.attrs.from)?.r !== boxes.get(e.attrs.to)?.r ? H / 2 : null);
+  const GY = page ? Math.max(GY0, ...edges.filter((e) => e.attrs.label && legRoom(e) !== null).map((e) => labelLines(e.attrs.label).length * 17 + 22 - legRoom(e))) : GY0;
   // the gap holds the widest label of an arrow across it, and a label beside a vertical arrow (8 right of the line, 16 clear of the next column)
   const need = Math.max(0, ...edges.filter((e) => e.attrs.label).map((e) => (colOf.get(e.attrs.from) !== colOf.get(e.attrs.to) ? labelW(e.attrs.label) + 16 : labelW(e.attrs.label) + 24 - W / 2)));
   // the gap may grow past 200 while the columns still fit the figure column (984 px at labels shrunk to 12/14)
@@ -109,8 +113,6 @@ export function expandFlow(n, { errors, warnings, where, ref, callout = () => ""
   for (const b of boxes.values()) Object.assign(b, { x: PAD + b.c * (W + GX), y: PAD + b.r * (H + GY) });
   // the box (other than its ends) that a path of [x1, y1, x2, y2] segments runs under, if any
   const under = (segs, a, b) => [...boxes.values()].find((o) => o !== a && o !== b && segs.some(([sx, sy, ex, ey]) => Math.max(sx, ex) > o.x + 1 && Math.min(sx, ex) < o.x + W - 1 && Math.max(sy, ey) > o.y + 1 && Math.min(sy, ey) < o.y + H - 1));
-  // boxes with more than one labeled arrow out: their turning arrows put the label on their own last leg
-  const fanned = new Set(edges.filter((e) => e.attrs.label).map((e) => e.attrs.from).filter((f, i, all) => all.indexOf(f) !== i));
   const toks = [];
   const lifts = new Map(); // region id → the sides its lifted arrows already leave from
   const rowLegs = []; // [y, x from, x to] of arrows already run along a gap between rows, which another may not share
