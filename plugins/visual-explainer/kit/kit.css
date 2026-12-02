@@ -91,6 +91,7 @@
 html { font-size: 17px; }
 * { box-sizing: border-box; margin: 0; }
 body { background: var(--bg); color: var(--text); font: 400 var(--t-body)/1.6 var(--font-body); text-wrap: pretty; font-kerning: normal; font-synthesis: none; -webkit-font-smoothing: antialiased; }
+:is(h1, h2, h3, p, li, td, th, figcaption):not(:lang(zh), :lang(ja)) { word-break: keep-all; overflow-wrap: break-word; }
 ::selection { background: var(--accent-dim); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 main { max-width: 64rem; margin: 0 auto; padding: var(--s-8) var(--s-5); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-8); }
