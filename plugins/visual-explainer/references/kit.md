@@ -71,7 +71,7 @@ A tag becomes the SVG it describes. Put `<ve-bars>` and `<ve-waffle>` in a `.kpi
 - **Waffle:** `value` is a whole number from 0 to 100; `note` names the off cells.
 - **Stack:** one bar split in proportion; a narrow segment's label drops a row.
 
-`<ve-flow>` lays out boxes and arrows on a grid, so you write no coordinates, and brings its own `.frame`.
+`<ve-flow>` lays out boxes and arrows on a grid, so you write no coordinates, and brings its own `.frame`. On a page each box grows to its longest text, up to two lines, and the gaps grow to their arrow labels; on a plan a box keeps 140×64, so a title fits about 14 characters and a `sub` line about 16 (a CJK character counts as two). Put a long name or path in the prose.
 
 ```html
 <figure class="ve-steps">
