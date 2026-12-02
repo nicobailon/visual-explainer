@@ -5,22 +5,57 @@
 //   page                pages: an arrow with data-s also gets a replay token, and the drawing keeps its labels between 12 px and 1.3× as rendered
 //   root, models        a <script type="text/plain" model> child is walked from root's code (models: false refuses it; references/machines.md)
 // A <ve-region> holds the <ve-node>s of one part of the model's state and draws as a dashed boundary around them.
-import { esc, hasClass, kids, textOf } from "./html.mjs";
+import { cells, esc, hasClass, kids, textOf } from "./html.mjs";
 import { drawAuto, drawModel } from "./machine.mjs";
 
-const W = 140, H = 64, GY = 56, PAD = 16;
+const GY0 = 56, PAD = 16, TCH = 124 / 14, SCH = 8.72; // per cell: a 17-unit title and a 14-unit mono sub line (Geist Mono, measured 0.623 em)
 const RX = 14, RT = 30; // a region's padding beside and below its nodes, and above them, where its label sits; two regions in adjacent rows keep GY − RX − RT apart
-const CH = 8.4; // one mono character of a 14-unit label
+const CH = 8.72; // one mono character of a 14-unit label (Geist Mono, measured 0.623 em)
 export const ifAttrs = (k, cls = "") => `${k.attrs["data-if"] ? ` data-if="${esc(k.attrs["data-if"])}"` : ""}${cls || k.ifOff ? ` class="${cls}${k.ifOff ? `${cls ? " " : ""}is-if-off` : ""}"` : ""}`;
 const flags = (k, base) => [base, ...["key", "new", "gone", "hot", "async", "breaks", "may-break", "bug-path"].filter((f) => f in k.attrs).map((f) => `is-${f}`)].join(" ");
 
 export function expandFlow(n, { errors, warnings, where, ref, callout = () => "", page = false, root = process.cwd(), models = true }) {
   // plans keep three columns near the 560×340 hero; a page has room for longer arrow labels between columns
-  const GX = page ? 124 : 84;
-  // each box's column, for the arrows that run within one
+  // On a page the renderer sizes the boxes: the widest text sets one box width for the drawing (140-220 units), a long
+  // title wraps to two lines (the boxes then grow to 84 high), and the longest label on a column-crossing arrow sets the gap.
   const nodeKs = kids(n).flatMap((k) => (k.name === "ve-node" ? [k] : k.name === "ve-region" ? kids(k).filter((c) => c.name === "ve-node") : []));
+  const titleOf = (k) => k.children.filter((c) => c.name !== "small").map(textOf).join("").trim().replace(/[ \t\n\r]+/g, " ");
+  const subsOf = (k) => [...(k.attrs.sub ? [k.attrs.sub] : []), ...kids(k).filter((s) => s.name === "small").map((s) => textOf(s).trim())];
+  // a box line breaks anywhere only at the widest box (220), so the box grows before a word is cut; a label may always
+  const split = (t, w, ch = TCH, any = w >= 220) => {
+    // a bold title (wide capitals) keeps 12 clear of each side, so an arrow end beside it never touches it; mono text keeps 8
+    const m = ch === TCH ? 24 : 16;
+    if (cells(t) * ch <= w - m) return [t];
+    // break at a space, or after / _ . - · , ) into the two most even lines
+    const pick = (cs) => cs.map((i) => [t.slice(0, i).trim(), t.slice(i).trim()]).filter(([a, b]) => a && b).sort((p, q) => Math.max(cells(p[0]), cells(p[1])) - Math.max(cells(q[0]), cells(q[1])))[0];
+    const all = [...Array(t.length).keys()].slice(1), cuts = [...t.matchAll(/[ /_.\-·,)]/g)].map((m) => m.index + (m[0] === " " ? 0 : 1));
+    const best = pick(cuts.length ? cuts : all) ?? [t];
+    const fit = (s) => cells(s) * ch <= w - m;
+    if (!any || best.every(fit)) return best;
+    // at the widest box, text two such lines cannot hold takes as many lines as it needs (the box grows taller), and only a
+    // piece wider than the box breaks inside a word: "settings.json" is never cut where a line break would do
+    const out = [""];
+    for (let p of t.split(/(?<=[ /_.\-·,)])/)) {
+      if (out.at(-1).trim() && !fit((out.at(-1) + p).trim())) out.push("");
+      while (!fit(p.trim())) { let i = p.length - 1; while (i > 1 && !fit(p.slice(0, i))) i--; out[out.length - 1] += p.slice(0, i); out.push(""); p = p.slice(i); }
+      out[out.length - 1] += p;
+    }
+    return out.map((l) => l.trim()).filter(Boolean);
+  };
+  const fits = (w) => nodeKs.every((k) => split(titleOf(k), w).every((l) => cells(l) * TCH <= w - 24) && subsOf(k).every((s) => split(s, w, SCH).every((l) => cells(l) * SCH <= w - 16)));
+  let W = 140; while (page && W < 220 && !fits(W)) W += 4;
+  // a second title line adds 20 units, a second sub line 18
+  const H = page ? 64 + Math.max(0, ...nodeKs.map((k) => (split(titleOf(k), W).length - 1) * 20 + Math.max(0, ...subsOf(k).map((s) => split(s, W, SCH).length - 1)) * 18)) : 64;
   const colOf = new Map(nodeKs.map((k) => [k.attrs.id, (k.attrs.at || "").trim().split(/[\s,]+/)[0]]));
-  const labelW = (s) => s.length * CH;
+  // an arrow label is one line per "\n" (stacked arrows), and a line wider than 200 units wraps once, like a box title
+  const labelLines = (s) => (page ? s.split("\n") : [s]).flatMap((x) => (page && cells(x) * CH > 200 ? split(x, 216, CH, true) : [x])), labelW = (s) => Math.max(...labelLines(s).map((x) => cells(x) * CH));
+  // a label beside a vertical arrow sits between two rows: on a page that gap grows to hold its lines
+  const GY = page ? Math.max(GY0, ...kids(n).filter((e) => e.name === "ve-edge" && e.attrs.label && colOf.get(e.attrs.from) === colOf.get(e.attrs.to)).map((e) => labelLines(e.attrs.label).length * 17 + 22)) : GY0;
+  // the gap holds the widest label of an arrow across it, and a label beside a vertical arrow (8 right of the line, 16 clear of the next column)
+  const need = Math.max(0, ...kids(n).filter((e) => e.name === "ve-edge" && e.attrs.label).map((e) => (colOf.get(e.attrs.from) !== colOf.get(e.attrs.to) ? labelW(e.attrs.label) + 16 : labelW(e.attrs.label) + 24 - W / 2)));
+  // the gap may grow past 200 while the columns still fit the figure column (984 px at labels shrunk to 12/14)
+  const ncol = Math.max(1, ...[...colOf.values()].map(Number).filter(Boolean)), room = ncol > 1 ? (984 * 14 / 12 - 2 * PAD - ncol * W) / (ncol - 1) : 200;
+  const GX = page ? Math.max(124, Math.min(Math.max(200, room), Math.ceil(need))) : 84;
   const boxes = new Map(), edges = [], scripts = [], regions = new Map(), before = errors.length;
   const place = (k, region) => {
     const m = (k.attrs.at || "").match(/^(\d+(?:\.5)?)[\s,]+(\d+(?:\.5)?)$/);
@@ -81,10 +116,11 @@ export function expandFlow(n, { errors, warnings, where, ref, callout = () => ""
   const width = Math.max(...[...boxes.values()].map((b) => b.x)) + W + PAD, height = Math.max(...[...boxes.values()].map((b) => b.y)) + H + PAD;
   const rects = new Map([...regions].filter(([, g]) => g.ids.length).map(([id, g]) => {
     const bs = g.ids.map((i) => boxes.get(i)), x = Math.min(...bs.map((b) => b.x)) - RX, y = Math.min(...bs.map((b) => b.y)) - RT;
-    return [id, { k: g.k, ids: g.ids, x, y, w: Math.max(...bs.map((b) => b.x)) + W + RX - x, h: Math.max(...bs.map((b) => b.y)) + H + RX - y }];
+    // a band is at least as wide as its label (14-unit mono caps, .08 em apart, 12 in from its left side)
+    return [id, { k: g.k, ids: g.ids, x, y, w: Math.max(Math.max(...bs.map((b) => b.x)) + W + RX - x, cells(g.k.attrs.label || id) * (CH + 1.12) + 24), h: Math.max(...bs.map((b) => b.y)) + H + RX - y }];
   }));
   // a label beside a vertical arrow can reach past the outer boxes; the drawing widens to hold it
-  let lo = 0, hi = width, top = 0, bot = height;
+  let lo = 0, hi = Math.max(width, ...[...rects.values()].map((r) => r.x + r.w + 4)), top = 0, bot = height;
   const edgeSvg = edges.filter((e) => (boxes.has(e.attrs.from) || rects.has(e.attrs.from)) && boxes.has(e.attrs.to) && e.attrs.from !== e.attrs.to).map((e) => {
     const a = boxes.get(e.attrs.from) ?? rects.get(e.attrs.from), b = boxes.get(e.attrs.to), lift = !boxes.has(e.attrs.from);
     let side = 0;
@@ -154,15 +190,18 @@ export function expandFlow(n, { errors, warnings, where, ref, callout = () => ""
     // an arrow that appears at a step draws in; one drawn from the start (step 0) just lights
     const draw = page && e.attrs["data-s"] && !/^\s*0\b/.test(e.attrs["data-s"]) ? ' pathLength="1"' : "";
     if (page && e.attrs["data-s"]) toks.push(`<circle class="ve-tok" data-s="${esc(e.attrs["data-s"])}" r="5" style="offset-path: path('${d}')"/>`);
-    const room = lw - 8, need = e.attrs.label ? labelW(e.attrs.label) : 0;
+    const lines = e.attrs.label ? labelLines(e.attrs.label) : [], room = lw - 8, need = e.attrs.label ? labelW(e.attrs.label) : 0, squeeze = page && !vertical && lines.length === 1 && room > 0 && need > room && need <= room * 1.25 ? ` textLength="${room}" lengthAdjust="spacingAndGlyphs"` : "";
     if (page && e.attrs.label && !vertical && need > room) warnings.push(`${where(e)}: label="${e.attrs.label}" is wider than the arrow it sits on; shorten it`);
     // of two vertical arrows side by side, the left one's label goes on its left, so the labels never cross the other arrow
     const left = lift ? side < 0 : vertical && off < 0, lx = vertical ? (left ? mx - 8 : mx + 8) : mx;
     if (vertical && e.attrs.label) { const span = need + 4; if (left) lo = Math.min(lo, lx - span); else hi = Math.max(hi, lx + span); }
+    // more lines stack upward above an arrow, downward below it, and centered beside a vertical one
+    const y0 = vertical ? my + 5 - (17 * (lines.length - 1)) / 2 : off > 0 ? my + 17 : my - 9 - 17 * (lines.length - 1);
+    if (lines.length > 1) top = Math.min(top, y0 - 16);
     // the drawing grows to hold a label below its arrow (baseline, then descent and halo)
-    const ly = vertical ? my + 5 : off > 0 ? my + 17 : my - 9;
-    if (e.attrs.label) bot = Math.max(bot, ly + 6);
-    const label = e.attrs.label ? `<text class="ve-el${vertical ? (left ? " l" : " r") : ""}"${r} x="${lx}" y="${ly}">${esc(e.attrs.label)}</text>` : "";
+    if (e.attrs.label) bot = Math.max(bot, y0 + 6);
+    const label = !e.attrs.label ? "" : lines.length === 1 ? `<text class="ve-el${vertical ? (left ? " l" : " r") : ""}"${r}${squeeze} x="${lx}" y="${y0}">${esc(lines[0])}</text>`
+      : `<text class="ve-el${vertical ? (left ? " l" : " r") : ""}"${r}>${lines.map((s, i) => `<tspan x="${lx}" y="${y0 + 17 * i}">${esc(s)}</tspan>`).join("")}</text>`;
     // labels and ✕ marks are drawn after every arrow, so their halo sits on any line that crosses them
     const marks = label + ("gone" in e.attrs ? `<text class="ve-x" x="${mx}" y="${my}">✕</text>` : "");
     return [`<g${ifAttrs(e)}><path class="${flags(e, "ve-e")}"${r}${draw} d="${d}"/></g>`, marks && `<g${ifAttrs(e)}>${marks}</g>`];
@@ -172,11 +211,19 @@ export function expandFlow(n, { errors, warnings, where, ref, callout = () => ""
     const db = k.attrs.shape === "db", subs = kids(k).filter((s) => s.name === "small");
     if (k.attrs.sub) subs.unshift({ attrs: {}, children: [{ text: esc(k.attrs.sub) }] });
     const title = k.children.filter((c) => c.name !== "small").map(textOf).join("").trim();
-    const ty = (subs.length ? 25 : 32) + (db ? 6 : 0);
-    const shape = db ? `<path class="sh" d="M0 8V56A${W / 2} 8 0 0 0 ${W} 56V8"/><ellipse class="sh lid" cx="${W / 2}" cy="8" rx="${W / 2}" ry="8"/>` : `<rect class="sh" width="${W}" height="${H}" rx="6"/>`;
+    const lines = page ? split(titleOf(k), W) : [title];
+    if (!page) { for (const [t, max] of [[title, 14], ...subs.map((s) => [textOf(s).trim(), 16])].map(([t, max]) => [t.replace(/[ \t\n\r]+/g, " "), max]))
+      if (cells(t) > max) warnings.push(`${where(k)}: "${t}" is ${cells(t)} characters wide; a box ${max === 14 ? "title" : "sub line"} fits about ${max}, so shorten it and put a long name or path in the prose`); }
+    else for (const [t, ch] of [...lines.map((l) => [l, TCH]), ...subs.flatMap((s) => split(textOf(s).trim(), W, SCH)).map((l) => [l, SCH])])
+      if (cells(t) * ch > (W - 16) * 1.25) warnings.push(`${where(k)}: "${t}" is wider than the widest box (220 units); shorten it and put a long name or path in the prose`);
+    const subLines = (s) => (page ? split(textOf(s).trim(), W, SCH) : [textOf(s).trim()]), sl = Math.max(1, ...subs.map((s) => subLines(s).length));
+    if (page) for (const [t, n] of [[titleOf(k), lines.length], ...subs.map((s) => [textOf(s).trim(), subLines(s).length])])
+      if (n > 2) warnings.push(`${where(k)}: "${t}" takes ${n} lines in its box; shorten it and put a long name or path in the prose`);
+    const ty = H / 2 - ((lines.length - 1) * 19 + (subs.length ? 21 + (sl - 1) * 17 : 0)) / 2 + (subs.length ? 3.5 : 0) + (db ? 6 : 0);
+    const shape = db ? `<path class="sh" d="M0 8V${H - 8}A${W / 2} 8 0 0 0 ${W} ${H - 8}V8"/><ellipse class="sh lid" cx="${W / 2}" cy="8" rx="${W / 2}" ry="8"/>` : `<rect class="sh" width="${W}" height="${H}" rx="6"/>`;
     // <small data-if="…"> lets one box show a different line under each answer
-    const subSvg = subs.map((s) => `<text${ifAttrs(s, hasClass(s, "is-if-off") ? "sub is-if-off" : "sub")} x="${W / 2}" y="${ty + 21}">${esc(textOf(s).trim())}</text>`).join("");
-    nodeSvg.push(`<g${ifAttrs(k, flags(k, "ve-n"))}${ref(k)} transform="translate(${x} ${y})">${shape}<text x="${W / 2}" y="${ty}">${esc(title)}</text>${subSvg}</g>`);
+    const subSvg = subs.flatMap((s) => subLines(s).map((t, j) => `<text${ifAttrs(s, hasClass(s, "is-if-off") ? "sub is-if-off" : "sub")} x="${W / 2}" y="${ty + 19 * (lines.length - 1) + 21 + 17 * j}"${page && cells(t) * SCH > W - 16 && cells(t) * SCH <= (W - 16) * 1.25 ? ` textLength="${W - 16}" lengthAdjust="spacingAndGlyphs"` : ""}>${esc(t)}</text>`)).join("");
+    nodeSvg.push(`<g${ifAttrs(k, flags(k, "ve-n"))}${ref(k)} transform="translate(${x} ${y})">${shape}${lines.map((l, i) => `<text x="${W / 2}" y="${ty + 19 * i}"${page && cells(l) * TCH > W - 16 ? ` textLength="${W - 16}" lengthAdjust="spacingAndGlyphs"` : ""}>${esc(l)}</text>`).join("")}${subSvg}</g>`);
     callouts.push(callout(k, x, y));
   }
   const x0 = Math.floor(lo), w = Math.ceil(hi) - x0;
@@ -185,6 +232,9 @@ export function expandFlow(n, { errors, warnings, where, ref, callout = () => ""
   const regionSvg = [...rects].map(([id, r]) => [`<rect class="ve-bnd" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="8"/>`, `<text class="ve-bnd-t" x="${r.x + 12}" y="${r.y + 20}">${esc(r.k.attrs.label || id)}</text>`]);
   // tokens sit between the arrows and the boxes, so a token enters a box and leaves from the far side
   // on a page, 14-unit labels stay at 12 px or more on narrow screens, and a small drawing does not grow past 1.3×
-  const size = page ? ` ve-flow" style="--min: ${Math.ceil((w * 12) / 14)}px; --max: ${Math.round(w * 1.3)}px` : "";
+  const min = Math.ceil((w * 12) / 14), size = page ? ` ve-flow" style="--min: ${min}px; --max: ${Math.round(w * 1.3)}px` : "";
+  // a page column holds 984 px at 1280 px (5 boxes in a row need 1053), so a wider drawing scrolls sideways in its frame
+  // shortcut: measured on the default layout; beside the side section nav the column is narrower, so a drawing just under 984 px still scrolls there unwarned
+  if (page && min > 984) warnings.push(`${where(n)}: the drawing needs ${min} px to keep labels at 12 px, wider than a page column (984 px at 1280 px), so it scrolls sideways; keep at most 4 columns, for example by running it top-down (swap the two numbers of each at="column row"), and keep labels beside vertical arrows short`);
   return `<div class="frame"><svg class="ve-svg${size}" viewBox="${x0} ${y0} ${w} ${bot - y0}" role="img" aria-label="${esc(n.attrs.label || "")}">${regionSvg.map((g) => g[0]).join("")}${edgeSvg.map((g) => g[0]).join("")}${regionSvg.map((g) => g[1]).join("")}${edgeSvg.map((g) => g[1]).join("")}${toks.join("")}${nodeSvg.join("")}${callouts.join("")}</svg></div>${n.machine?.proof ?? ""}`;
 }

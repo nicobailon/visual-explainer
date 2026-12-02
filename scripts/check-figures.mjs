@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { expandFlow } from "../plugins/visual-explainer/kit/flow.mjs";
+import { find, parseHtml } from "../plugins/visual-explainer/kit/html.mjs";
 import { renderPage } from "../plugins/visual-explainer/kit/render.mjs";
 
 // references/kit.md: the render numbers each .fig-n in page order, fills links to a figure, and stops on tags that never close.
@@ -58,6 +60,33 @@ assert.match(fl(nodes("a:1:1 b:3:3 c:3:2 d:1:2") + '<ve-edge from="a" to="b" lab
 assert.match(fl(nodes("a:1:1 b:2:3 c:2:2 d:1:2 e:1:3 f:2:1") + '<ve-edge from="a" to="b"/><ve-edge from="e" to="f"/>').warnings.join(), /from e to f runs under box/);
 assert.match(fl(nodes("a:1:2 m:2:2 c:3:2 d:1:1 e:3:1 f:2:1") + '<ve-edge from="a" to="c"/><ve-edge from="d" to="c"/>').warnings.join(), /from d to c runs under box/);
 assert.match(fl(nodes("a:1:1 b:2:1") + '<ve-edge from="b" to="a"/><ve-edge from="a" to="b"/>').html, /d="M280 60H156"[\s\S]*d="M156 36H280"/);
+
+// on a page a <ve-flow> box grows to its text (140-220 units); text past two lines at 220 wraps on and warns, and a word is cut only when it alone is wider than the box
+const box = (t, sub = "") => renderPage(page(`<figure><ve-flow label="l"><ve-node id="a" at="1 1"${sub && ` sub="${sub}"`}>${t}</ve-node></ve-flow></figure>`)).warnings;
+assert.deepEqual(box("abcdefghijklmn", "deleteProject()1"), []);
+assert.deepEqual(box("세션 토큰 갱신"), []);
+assert.deepEqual(box("Auth\n          service"), []);
+assert.deepEqual(box("abcdefghijklmno", "토큰 저장소 위치 확인"), []);
+const cut = renderPage(page(`<figure><ve-flow label="l"><ve-node id="a" at="1 1">explain.sh : ~/.claude/settings.json 의 language 읽기</ve-node></ve-flow></figure>`));
+assert.match(cut.warnings.join(), /takes 3 lines in its box/); assert.match(cut.html, />[^<]*settings\.json[^<]*<\/text>/);
+
+// on a page box text is never squeezed: the box grows to it, or it wraps (above)
+assert.doesNotMatch(renderPage(page('<figure><ve-flow label="l"><ve-node id="a" at="1 1">abcdefghijklmno</ve-node></ve-flow></figure>')).html, /textLength/);
+assert.doesNotMatch(renderPage(page('<figure><ve-flow label="l"><ve-node id="a" at="1 1">abcdefghijklmnopqrstu</ve-node></ve-flow></figure>')).html, /textLength/);
+
+// a <ve-flow> wider than a page column (5 boxes in a row) warns, and its layout stays as written; a long label beside a vertical arrow wraps, so 4 still fit
+const flow = (n) => renderPage(page(`<figure><ve-flow label="l">${[...Array(n)].map((_, i) => `<ve-node id="n${i}" at="${i + 1} 1">N</ve-node>`).join("")}</ve-flow></figure>`));
+assert.deepEqual(flow(4).warnings, []);
+assert.match(flow(5).warnings.join(), /needs 1053 px to keep labels at 12 px, wider than a page column/);
+assert.match(flow(5).html, /ve-flow"[^>]*viewBox="\S+ \S+ 1228 96"/);
+assert.deepEqual(renderPage(page(`<figure><ve-flow label="l"><ve-node id="a" at="4 1">A</ve-node><ve-node id="b" at="4 2">B</ve-node><ve-edge from="a" to="b" label="retries with exponential backoff later"/></ve-flow></figure>`)).warnings, []);
+
+// on a plan a box keeps 140×64: a title past about 14 characters or a sub line past about 16 warns, and the box stays as written
+const plan = (t, sub = "") => { const warnings = [], f = find(parseHtml(`<ve-flow label="l"><ve-node id="a" at="1 1"${sub && ` sub="${sub}"`}>${t}</ve-node></ve-flow>`), (x) => x.name === "ve-flow")[0]; return [warnings, expandFlow(f, { errors: [], warnings, where: (k) => `<${k.name}>`, ref: () => "" })]; };
+assert.deepEqual(plan("abcdefghijklmn", "deleteProject()1")[0], []);
+assert.match(plan("abcdefghijklmno")[0].join(), /"abcdefghijklmno" is 15 characters wide; a box title fits about 14/);
+assert.match(plan("API", "토큰 저장소 위치 확인")[0].join(), /"토큰 저장소 위치 확인" is 21 characters wide; a box sub line fits about 16/);
+assert.match(plan("abcdefghijklmno")[1], /<rect class="sh" width="140" height="64" rx="6"\/>/);
 
 assert.deepEqual(renderPage(page(`${fig("a")}<a href="#c"></a>`)).errors, ['line 2 <a>: href="#c" names no numbered <figure>']);
 assert.deepEqual(renderPage(page(`<details><summary>More</summary>\n${fig("a")}`)).errors, ["line 2 <details>: never closed; add </details>"]);
