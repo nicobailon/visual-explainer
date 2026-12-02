@@ -275,6 +275,7 @@ button:hover, button:focus-visible { border-color: var(--accent); }
 .ve-bars text { fill: var(--text-dim); dominant-baseline: central; }
 .ve-bars rect { fill: var(--border-bright); transform-box: fill-box; transform-origin: left; transition: transform 900ms var(--ease) 150ms; }
 .ve-bars .hot { fill: var(--accent); }
+.ve-bars .neg { transform-origin: right; }
 .ve-bars .hot + text { fill: var(--text); }
 
 /* small multiples: one mini diagram per case; the changed part takes the case's status color */
