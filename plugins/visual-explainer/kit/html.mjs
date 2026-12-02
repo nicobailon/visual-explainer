@@ -27,7 +27,7 @@ export function parseHtml(html) {
     if (m[0].startsWith("<!")) { top().children.push({ text: m[0], comment: true }); continue; }
     if (m[1]) {
       const i = stack.findLastIndex((n) => n.name === m[1].toLowerCase());
-      if (i > 0) { stack[i].closeRaw = m[0]; stack.length = i; } else { text(m[0]); root.strays.push({ name: m[1].toLowerCase(), pos: m.index }); }
+      if (i > 0) { stack[i].closeRaw = m[0]; stack.length = i; } else { text(m[0]); root.strays.push({ name: m[1].toLowerCase(), pos: m.index, node: top().children.at(-1) }); }
       continue;
     }
     const name = m[2].toLowerCase();

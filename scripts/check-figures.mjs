@@ -13,7 +13,10 @@ assert.equal(renderPage(numbered.html).html, numbered.html);
 
 assert.deepEqual(renderPage(page(`${fig("a")}<a href="#c"></a>`)).errors, ['line 2 <a>: href="#c" names no numbered <figure>']);
 assert.deepEqual(renderPage(page(`<details><summary>More</summary>\n${fig("a")}`)).errors, ["line 2 <details>: never closed; add </details>"]);
-assert.deepEqual(renderPage(page(`${fig("a")}\n</figure><p>ok</p>`)).errors, ["line 3 </figure>: closes nothing; remove it"]);
+// a closing tag that closes nothing is dropped (a browser drops it too) with a warning, and the page is still written
+const stray = renderPage(page(`${fig("a")}\n</figure><p>ok</p>`));
+assert.deepEqual([stray.errors, stray.warnings], [[], ["line 3 </figure>: closes nothing, so it was dropped; remove it"]]);
+assert.match(stray.html, /<\/figure>\n<p>ok<\/p>/);
 assert.deepEqual(renderPage(page(fig("a")).replace("</main>", "</main>\n<script>let x = 1;")).errors, ["line 4 <script>: never closed; add </script>"]);
 
 console.log("Figure check passed");
