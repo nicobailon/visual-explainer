@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { expandFlow } from "../plugins/visual-explainer/kit/flow.mjs";
 import { find, parseHtml } from "../plugins/visual-explainer/kit/html.mjs";
 import { renderPage } from "../plugins/visual-explainer/kit/render.mjs";
@@ -87,6 +88,16 @@ assert.deepEqual(plan("abcdefghijklmn", "deleteProject()1")[0], []);
 assert.match(plan("abcdefghijklmno")[0].join(), /"abcdefghijklmno" is 15 characters wide; a box title fits about 14/);
 assert.match(plan("API", "토큰 저장소 위치 확인")[0].join(), /"토큰 저장소 위치 확인" is 21 characters wide; a box sub line fits about 16/);
 assert.match(plan("abcdefghijklmno")[1], /<rect class="sh" width="140" height="64" rx="6"\/>/);
+// a cut never splits an emoji, a word is cut only at the widest box, a label below its arrow stays inside the drawing,
+// and a model's arrow labels size the gaps too (upstream's player fixture warned that two labels were wider than their arrow)
+const emoji = renderPage(page(`<figure><ve-flow label="l"><ve-node id="a" at="1 1">A</ve-node><ve-node id="b" at="2 1">B</ve-node><ve-edge from="a" to="b" label="aaaaaaaaaaaaa🚀bbbbbbbbbbbbb"/></ve-flow></figure>`)).html;
+assert.doesNotMatch(emoji, /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
+assert.match(renderPage(page('<figure><ve-flow label="l"><ve-node id="a" at="1 1">Authentication</ve-node></ve-flow></figure>')).html, />Authentication<\/text>/);
+const below = renderPage(page(`<figure><ve-flow label="l"><ve-node id="a" at="1 1">A</ve-node><ve-node id="b" at="2 1">B</ve-node><ve-edge from="a" to="b" label="x"/><ve-edge from="a" to="b" label="word word word word word word word word word word word word word word word word word word"/></ve-flow></figure>`)).html;
+const [, vy, , vh] = below.match(/ve-flow"[^>]*viewBox="([^"]+)"/)[1].split(" ").map(Number);
+assert.ok(Math.max(...[...below.matchAll(/<tspan x="[\d.]+" y="([\d.]+)"/g)].map((m) => +m[1])) + 6 <= vy + vh);
+const machines = new URL("fixtures/machines/", import.meta.url).pathname;
+assert.deepEqual(renderPage(readFileSync(machines + "player.src.html", "utf8"), { root: machines + "repo" }).warnings, []);
 
 assert.deepEqual(renderPage(page(`${fig("a")}<a href="#c"></a>`)).errors, ['line 2 <a>: href="#c" names no numbered <figure>']);
 assert.deepEqual(renderPage(page(`<details><summary>More</summary>\n${fig("a")}`)).errors, ["line 2 <details>: never closed; add </details>"]);
