@@ -59,6 +59,8 @@ function* walk(n) { for (const c of n.children ?? []) if (c.name) { yield c; yie
 export const find = (n, pred) => [...walk(n)].filter(pred);
 export const textOf = (n) => (n.text !== undefined ? (n.comment ? "" : decode(n.text)) : n.name === "script" || n.name === "style" ? "" : n.children.map(textOf).join(""));
 export const rawText = (n) => n.children.map((c) => c.text ?? "").join("");
+// how many monospace cells a string takes: a wide character (CJK, an arrow, a symbol such as ✅) takes two
+export const cells = (s) => s.length + (s.match(/[\u2190-\u21FF\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFF60\uFFE0-\uFFE6\u2300-\u23FF\u2600-\u27BF\u2B00-\u2BFF]/g)?.length ?? 0);
 export const words = (s) => s.trim().split(/\s+/).filter(Boolean).length;
 export const hasClass = (n, c) => (n.attrs?.class ?? "").split(/\s+/).includes(c);
 export function addClass(n, cls) {
