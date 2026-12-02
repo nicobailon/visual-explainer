@@ -84,7 +84,7 @@ export function expandFlow(n, { errors, warnings, where, ref, callout = () => ""
     return [id, { k: g.k, ids: g.ids, x, y, w: Math.max(...bs.map((b) => b.x)) + W + RX - x, h: Math.max(...bs.map((b) => b.y)) + H + RX - y }];
   }));
   // a label beside a vertical arrow can reach past the outer boxes; the drawing widens to hold it
-  let lo = 0, hi = width, top = 0;
+  let lo = 0, hi = width, top = 0, bot = height;
   const edgeSvg = edges.filter((e) => (boxes.has(e.attrs.from) || rects.has(e.attrs.from)) && boxes.has(e.attrs.to) && e.attrs.from !== e.attrs.to).map((e) => {
     const a = boxes.get(e.attrs.from) ?? rects.get(e.attrs.from), b = boxes.get(e.attrs.to), lift = !boxes.has(e.attrs.from);
     let side = 0;
@@ -98,11 +98,11 @@ export function expandFlow(n, { errors, warnings, where, ref, callout = () => ""
       else if (used.has(side)) warnings.push(`${where(e)}: two lifted arrows leave region "${e.attrs.from}" on its ${side < 0 ? "left" : "right"}; put ${e.attrs.to} at the other end of its row`);
       lifts.set(e.attrs.from, used.add(side));
     }
-    // arrows between the same two boxes (either way) run side by side, 24 apart, instead of on top of each other
+    // arrows between the same two boxes (either way) run side by side, 24 apart (closer when more would reach past the box), instead of on top of each other
     const twins = edges.filter((t) => (t.attrs.from === e.attrs.from && t.attrs.to === e.attrs.to) || (t.attrs.from === e.attrs.to && t.attrs.to === e.attrs.from));
     // a pair written both ways keeps the side its ids give it; more twins spread in write order
     const pair = [e.attrs.from, e.attrs.to].sort().join(">");
-    const off = twins.length === 2 && twins[0].attrs.from !== twins[1].attrs.from ? (e.attrs.from < e.attrs.to ? -12 : 12) : twins.length > 1 ? (twins.indexOf(e) - (twins.length - 1) / 2) * 24 : 0;
+    const off = twins.length === 2 && twins[0].attrs.from !== twins[1].attrs.from ? (e.attrs.from < e.attrs.to ? -12 : 12) : twins.length > 1 ? (twins.indexOf(e) - (twins.length - 1) / 2) * Math.min(24, (H - 16) / (twins.length - 1)) : 0;
     const [ax, ay, bx, by] = [a.x + W / 2, a.y + H / 2, b.x + W / 2, b.y + H / 2];
     const x1 = bx > ax ? a.x + W : a.x, y2 = by > ay ? b.y : b.y + H;
     let d, mx, my, segs, lw = 0, vertical = false;
@@ -113,17 +113,19 @@ export function expandFlow(n, { errors, warnings, where, ref, callout = () => ""
     }
     else if (ay === by) { const x2 = bx > ax ? b.x : b.x + W; // an arrow past an empty cell keeps its label (and ✕) in the first gap, clear of the row turning arrows use
       const far = Math.abs(x2 - x1) > GX + 1; segs = [[x1, ay, x2, ay]]; lw = far ? GX : Math.abs(x2 - x1); d = `M${x1} ${ay + off}H${x2}`; mx = far ? x1 + Math.sign(x2 - x1) * GX / 2 : (x1 + x2) / 2; my = ay + off;
-      // a straight arrow that would run under a box hops over its row, through the gap above it (below it, when another arrow already runs above)
-      const dn = shares(a.y - GY / 2, ax, bx) && [...boxes.values()].some((o) => o.y > a.y) && !shares(a.y + H + GY / 2, ax, bx);
+      // a straight arrow that would run under a box hops over its row, through the gap above it (below it, when another arrow already
+      // runs above and none below, the drawing growing past the last row)
+      const dn = shares(a.y - GY / 2, ax, bx) && !shares(a.y + H + GY / 2, ax, bx);
       const yj = (dn ? a.y + H + GY / 2 : a.y - GY / 2) + off, ye = dn ? H : 0;
-      if (page && under(segs, a, b)) { rowLegs.push([yj - off, Math.min(ax, bx), Math.max(ax, bx)]); segs = [[ax, yj, bx, yj]]; lw = Math.abs(bx - ax); d = `M${ax + off} ${a.y + ye}V${yj}H${bx + off}V${b.y + ye}`; mx = (ax + bx) / 2; my = yj; top = Math.min(top, yj - 30); }
+      if (page && under(segs, a, b)) { rowLegs.push([yj - off, Math.min(ax, bx), Math.max(ax, bx)]); segs = [[ax, yj, bx, yj]]; lw = Math.abs(bx - ax); d = `M${ax + off} ${a.y + ye}V${yj}H${bx + off}V${b.y + ye}`; mx = (ax + bx) / 2; my = yj; top = Math.min(top, yj - 30); bot = Math.max(bot, yj + PAD); }
     }
     else if (ax === bx) { const y1 = by > ay ? a.y + H : a.y; segs = [[ax, y1, ax, y2]]; d = `M${ax + off} ${y1}V${y2}`; mx = ax + off; my = Math.abs(y2 - y1) > GY + 1 ? y1 + Math.sign(y2 - y1) * GY / 2 : (y1 + y2) / 2; vertical = true;
       // and a straight vertical one hops beside its column, through the gap on the right
       // it runs right of every label beside the other vertical arrows of its column
       const beside = edges.filter((t) => t !== e && t.attrs.label && colOf.get(t.attrs.from) === colOf.get(t.attrs.to) && colOf.get(t.attrs.from) === colOf.get(e.attrs.from)).map((t) => labelW(t.attrs.label));
       const xj = Math.max(a.x + W + GX / 2, ax + 20 + Math.max(0, ...beside)) + off;
-      if (page && under(segs, a, b)) { segs = [[xj, ay, xj, by]]; d = `M${a.x + W} ${ay + off}H${xj}V${by + off}H${b.x + W}`; mx = xj; my = (ay + by) / 2; hi = Math.max(hi, xj + 8); }
+      // its two legs into the gap count too: a wide label beside the column can push the hop past the next box
+      if (page && under(segs, a, b)) { segs = [[a.x + W, ay, xj, ay], [xj, ay, xj, by], [xj, by, b.x + W, by]]; d = `M${a.x + W} ${ay + off}H${xj}V${by + off}H${b.x + W}`; mx = xj; my = (ay + by) / 2; hi = Math.max(hi, xj + 8); }
     }
     else {
       // today's turn (along the start's row, then into the end's column) unless it runs under a box and the other turn does not
@@ -181,5 +183,5 @@ export function expandFlow(n, { errors, warnings, where, ref, callout = () => ""
   // tokens sit between the arrows and the boxes, so a token enters a box and leaves from the far side
   // on a page, 14-unit labels stay at 12 px or more on narrow screens, and a small drawing does not grow past 1.3×
   const size = page ? ` ve-flow" style="--min: ${Math.ceil((w * 12) / 14)}px; --max: ${Math.round(w * 1.3)}px` : "";
-  return `<div class="frame"><svg class="ve-svg${size}" viewBox="${x0} ${y0} ${w} ${height - y0}" role="img" aria-label="${esc(n.attrs.label || "")}">${regionSvg.map((g) => g[0]).join("")}${edgeSvg.map((g) => g[0]).join("")}${regionSvg.map((g) => g[1]).join("")}${edgeSvg.map((g) => g[1]).join("")}${toks.join("")}${nodeSvg.join("")}${callouts.join("")}</svg></div>${n.machine?.proof ?? ""}`;
+  return `<div class="frame"><svg class="ve-svg${size}" viewBox="${x0} ${y0} ${w} ${bot - y0}" role="img" aria-label="${esc(n.attrs.label || "")}">${regionSvg.map((g) => g[0]).join("")}${edgeSvg.map((g) => g[0]).join("")}${regionSvg.map((g) => g[1]).join("")}${edgeSvg.map((g) => g[1]).join("")}${toks.join("")}${nodeSvg.join("")}${callouts.join("")}</svg></div>${n.machine?.proof ?? ""}`;
 }
