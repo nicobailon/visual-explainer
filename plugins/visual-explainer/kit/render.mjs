@@ -20,6 +20,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 const OPTIONAL_END = new Set("html head body p li dt dd tr td th thead tbody tfoot option optgroup colgroup caption rb rt rp".split(" "));
 // a .fig-n or a link to a figure the render numbers: empty, or a number it wrote before
 const FIG_TEXT = /^\s*(?:fig\.?\s*\d*)?\s*$/i;
+// one nav link holds about 28 cells of a mono label, and a wide character (an arrow, ✅, 命) takes two
+const cells = (s) => s.length + (s.match(/[\u2190-\u21FF\u2300-\u23FF\u2600-\u27BF\u2B00-\u2BFF\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFF60\uFFE0-\uFFE6]/g)?.length ?? 0);
 
 // Each register's families, at the weights the kit uses.
 const FONTS = {
@@ -168,6 +170,34 @@ export function renderPage(source, { sendBack = false, root = process.cwd(), mod
     else errors.push(`${where(a)}: href="${a.attrs.href}" names no numbered <figure>`);
   }
   if (errors.length) return { html: source, kit: true, errors, warnings };
+
+  // a page with 4+ sections (each with an <h2>) and no <nav> gets kit.md's section nav before <main>, one link per section;
+  // a section with no id gets s1, s2, … (an existing id is never changed), and a long heading is cut for the one-line bar
+  const mainEl = find(doc, (n) => n.name === "main")[0];
+  // only top-level sections count, and a section's h2 is its own, not one of a section inside it
+  const h2Of = (s) => { for (const k of kids(s)) { const h = k.name === "h2" ? k : k.name === "section" ? null : h2Of(k); if (h) return h; } };
+  const allSecs = mainEl && !find(doc, (n) => n.name === "nav").length ? find(mainEl, (n) => n.name === "section") : [], nested = new Set(allSecs.flatMap((s) => find(s, (x) => x.name === "section")));
+  const secs = allSecs.filter((s) => !nested.has(s)).map((s) => [s, h2Of(s)]).filter(([, h]) => h);
+  if (secs.length >= 4) {
+    const taken = new Set(find(doc, (n) => n.attrs?.id).map((n) => n.attrs.id));
+    const short = (t) => { if (cells(t) <= 28) return t; let s = ""; for (const c of t) { if (cells(s + c) > 26) break; s += c; } const w = s.replace(/\s+\S*$/, ""); return `${cells(w) >= 13 ? w : s}…`; };
+    // a link reads the section's eyebrow (the .ve-label just before its h2) when every section has a distinct one of 20 cells or less
+    const eyebrow = ([s, h]) => { const p = s.children.includes(h) ? s : find(s, (n) => n.children?.includes(h))[0], ks = p ? kids(p) : []; const l = ks.slice(0, ks.indexOf(h)).findLast((k) => hasClass(k, "ve-label")); return l && textOf(l).trim().replace(/\s+/g, " "); };
+    const brows = secs.map(eyebrow), useBrows = brows.every((b) => b && cells(b) <= 20) && new Set(brows).size === brows.length;
+    const navLinks = secs.map(([s, h], i) => {
+      let id = s.attrs.id || h.attrs.id;
+      if (!id) {
+        for (id = `s${i + 1}`; taken.has(id); id += "-"); taken.add(id); s.attrs.id = id;
+        // an empty id="" is filled in, since a second id attribute loses: browsers keep the first
+        const empty = s.openRaw.match(/\sid\s*=\s*(?:"\s*"|'\s*')/);
+        s.openRaw = empty ? s.openRaw.replace(empty[0], ` id="${id}"`) : s.openRaw.replace(/\s*>$/, ` id="${id}">`);
+      }
+      // encoded for the URL as well as escaped for HTML: kit.js reads the hash with decodeURIComponent, so a raw % throws and a space matches the wrong id
+      return `<a href="#${esc(encodeURIComponent(id))}">${esc(useBrows ? brows[i] : short(textOf(h).trim().replace(/\s+/g, " ")))}</a>`;
+    });
+    const parent = find(doc, (n) => n.children?.includes(mainEl))[0] ?? doc;
+    parent.children.splice(parent.children.indexOf(mainEl), 0, { html: `<nav class="ve-toc" aria-label="Sections"><div>${navLinks.join("")}</div><span class="pos"></span></nav>\n` });
+  }
 
   // a page with <ve-ask> also gets its styles and its part of the reply; a page with Mermaid gets the diagram colors
   const css = ["kit.css", ...(asks.length ? ["ask.css"] : []), ...(mermaids.length ? ["mermaid.css"] : [])].map((f) => readFileSync(join(here, f), "utf8")).join("");
