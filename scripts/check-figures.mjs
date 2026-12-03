@@ -30,5 +30,14 @@ assert.equal((renderPage(secs(5).replace("<main>", '<nav class="mine"></nav><mai
 // only top-level sections are linked, and a section's h2 is its own, not one of a section inside it
 const outer = page(`<section><h2>Outer</h2><section><h2>Inner</h2></section></section>` + Array.from({ length: 3 }, (_, i) => `<section><h2>S${i}</h2></section>`).join(""));
 assert.equal(renderPage(outer).html.match(/<nav[\s\S]*?<\/nav>/)[0].match(/<a /g).length, 4);
+// a % or a space in an id is encoded for the URL (kit.js decodes it), or the link throws or lands on the wrong id
+const enc = renderPage(page(Array.from({ length: 4 }, (_, i) => `<section id="${["cpu-95%", "a b", "x", "y"][i]}"><h2>S${i}</h2></section>`).join("")));
+assert.deepEqual(enc.errors, []);
+assert.match(enc.html, /<a href="#cpu-95%25">/);
+assert.match(enc.html, /<a href="#a%20b">/);
+// a section that already has an empty id="" has it filled, not a second id attribute appended (browsers keep the first)
+const emptyId = renderPage(page(`<section id=""><h2>One</h2></section>` + Array.from({ length: 3 }, (_, i) => `<section><h2>S${i}</h2></section>`).join(""))).html;
+assert.match(emptyId, /<section id="s1">/);
+assert.doesNotMatch(emptyId, /id="" id=/);
 
 console.log("Figure check passed");

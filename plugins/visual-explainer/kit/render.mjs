@@ -186,8 +186,14 @@ export function renderPage(source, { sendBack = false, root = process.cwd(), mod
     const brows = secs.map(eyebrow), useBrows = brows.every((b) => b && cells(b) <= 20) && new Set(brows).size === brows.length;
     const navLinks = secs.map(([s, h], i) => {
       let id = s.attrs.id || h.attrs.id;
-      if (!id) { for (id = `s${i + 1}`; taken.has(id); id += "-"); taken.add(id); s.attrs.id = id; s.openRaw = s.openRaw.replace(/\s*>$/, ` id="${id}">`); }
-      return `<a href="#${esc(id)}">${esc(useBrows ? brows[i] : short(textOf(h).trim().replace(/\s+/g, " ")))}</a>`;
+      if (!id) {
+        for (id = `s${i + 1}`; taken.has(id); id += "-"); taken.add(id); s.attrs.id = id;
+        // an empty id="" is filled in, since a second id attribute loses: browsers keep the first
+        const empty = s.openRaw.match(/\sid\s*=\s*(?:"\s*"|'\s*')/);
+        s.openRaw = empty ? s.openRaw.replace(empty[0], ` id="${id}"`) : s.openRaw.replace(/\s*>$/, ` id="${id}">`);
+      }
+      // encoded for the URL as well as escaped for HTML: kit.js reads the hash with decodeURIComponent, so a raw % throws and a space matches the wrong id
+      return `<a href="#${esc(encodeURIComponent(id))}">${esc(useBrows ? brows[i] : short(textOf(h).trim().replace(/\s+/g, " ")))}</a>`;
     });
     const parent = find(doc, (n) => n.children?.includes(mainEl))[0] ?? doc;
     parent.children.splice(parent.children.indexOf(mainEl), 0, { html: `<nav class="ve-toc" aria-label="Sections"><div>${navLinks.join("")}</div><span class="pos"></span></nav>\n` });
