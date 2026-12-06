@@ -67,7 +67,7 @@ A tag becomes the SVG it describes. Put `<ve-bars>` and `<ve-waffle>` in a `.kpi
 <ve-stack unit="k" label="Postgres serves 6k of 100k reads"><ve-bar value="94">Redis</ve-bar><ve-bar value="6" hot>Postgres</ve-bar></ve-stack>
 ```
 
-- **Bars:** rows in the order written, from zero, each value with its unit; `hot` marks the bar that matters. Charts with the same `max` share one scale, with labels of up to 9 characters and values (with unit) of up to 6; longer is a render error.
+- **Bars:** rows in the order written, from zero, each value with its unit; `hot` marks the bar that matters. A negative value draws left of a zero line. Charts with the same `max` share one scale and line up: their label and value columns fit the longest among them (a CJK character counts as two, and a label past 24 characters warns). A value past `max` stretches that scale to it, with a warning.
 - **Waffle:** `value` is a whole number from 0 to 100; `note` names the off cells.
 - **Stack:** one bar split in proportion; a narrow segment's label drops a row.
 
@@ -87,7 +87,7 @@ A tag becomes the SVG it describes. Put `<ve-bars>` and `<ve-waffle>` in a `.kpi
 </figure>
 ```
 
-Flags: `key`, `hot`, `async`, `new`, `gone`. `data-s` and `data-ref` work as on drawn parts; each arrow with `data-s` gets a replay token. Arrow labels about 12 characters at most. Render errors name their line: `line 42 <ve-bar>: value="-3" is negative`.
+Flags: `key`, `hot`, `async`, `new`, `gone`. `data-s` and `data-ref` work as on drawn parts; each arrow with `data-s` gets a replay token. Arrow labels about 12 characters at most. Render errors name their line: `line 42 <ve-bar>: value="12%" is not a number`.
 
 A state machine in the user's code: a `<script type="text/plain" model>` child walks it, and the render draws the arrows, the marks, and the replay (`machines.md`).
 

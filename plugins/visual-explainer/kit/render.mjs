@@ -88,7 +88,7 @@ export function renderPage(source, { sendBack = false, root = process.cwd(), mod
   const ids = new Map();
   for (const t of tags) {
     if (t.name === "ve-ask") t.html = expandAsk(t, { errors, warnings, where, ids, k: asks.indexOf(t) + 1, total: asks.length, page: true });
-    else t.html = t.name === "ve-flow" ? expandFlow(t, { errors, warnings, where, ref, page: true, root, models }) : TAGS[t.name](t, { errors, warnings, where });
+    else t.html = t.name === "ve-flow" ? expandFlow(t, { errors, warnings, where, ref, page: true, root, models }) : TAGS[t.name](t, { errors, warnings, where, tags });
   }
   // A walked flow replays its walk: the figure's captions must match its steps, or the render writes them (and the player).
   const replayed = new Set();
