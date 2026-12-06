@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { expandFlow } from "../plugins/visual-explainer/kit/flow.mjs";
+import { cells, find, parseHtml } from "../plugins/visual-explainer/kit/html.mjs";
 import { renderPage } from "../plugins/visual-explainer/kit/render.mjs";
-import { cells } from "../plugins/visual-explainer/kit/html.mjs";
 
 // references/kit.md: the render numbers each .fig-n in page order, fills links to a figure, and stops on tags that never close.
 const page = (body) => `<!doctype html><html lang="en"><head><title>t</title><link rel="stylesheet" href="kit.css" data-ve-kit></head><body><main>\n${body}\n</main></body></html>`;
@@ -20,7 +22,7 @@ const banded = renderPage(page(`<figure><ve-flow label="l"><ve-region id="g" lab
 assert.ok(banded.lastIndexOf('<path class="ve-e') < banded.indexOf('class="ve-bnd-t') && banded.lastIndexOf('class="ve-bnd"') < banded.indexOf('<path class="ve-e'));
 
 // a <ve-flow> arrow avoids boxes: a turn takes the other corner or crosses in an empty gap, a straight arrow hops over its row; with every way blocked it warns
-const route = (nodes, edges) => renderPage(page(`<figure><ve-flow label="l">${nodes}${edges}</ve-flow></figure>`));
+const route = (nodes, edges = "") => renderPage(page(`<figure><ve-flow label="l">${nodes}${edges}</ve-flow></figure>`));
 const tree = route('<ve-node id="p" at="1 2">P</ve-node><ve-node id="a" at="2 1">A</ve-node><ve-node id="b" at="2 2">B</ve-node>', '<ve-edge from="p" to="a"/><ve-edge from="p" to="b"/>');
 assert.deepEqual(tree.warnings, []);
 assert.match(tree.html, /d="M86 136V48H280"/); // up out of P, then right into A, clear of B
@@ -50,15 +52,53 @@ const rg = rowGap();
 assert.deepEqual(rg.warnings, []);
 assert.match(rg.html, /<path class="ve-e" d="M[\d.]+ [\d.]+V[\d.]+H[\d.]+V[\d.]+"\/>/);
 assert.match(rowGap(`<ve-node id="c" at="1 2">C</ve-node><ve-node id="d" at="3 1">D</ve-node><ve-edge from="c" to="d"/>`).warnings.join(), /from c to d runs under box/);
+// a stepped-across arrow's label of many lines grows the gap between rows, so it stays clear of the end box
+const tall = route('<ve-node id="a" at="1 1">A</ve-node><ve-node id="b" at="2 2">B</ve-node><ve-node id="c" at="2 1">C</ve-node><ve-node id="d" at="1 2">D</ve-node>', `<ve-edge from="a" to="b" label="${Array(5).fill("request retries").join("\\n")}"/>`).html;
+assert.ok(Math.max(...[...tall.matchAll(/<tspan[^>]* y="([\d.]+)"/g)].map((m) => +m[1])) + 6 <= +tall.match(/class="ve-n[^"]*"[^>]*transform="translate\([\d.]+ ([\d.]+)\)"[^>]*>(?:(?!<\/g>)[\s\S])*?>B</)[1]);
 
 // a turning arrow's label sits in the first gap after its start row, not beside a box of a row it passes; two arrows with no end
 // in common never share one gap line (the later one warns); a pair written both ways keeps the sides its ids give
-const fl = (b) => renderPage(page(`<figure><ve-flow label="l">${b}</ve-flow></figure>`));
 const nodes = (s) => s.split(" ").map((p) => { const [id, c, r] = p.split(":"); return `<ve-node id="${id}" at="${c} ${r}">${id}</ve-node>`; }).join("");
-assert.match(fl(nodes("a:1:1 b:3:3 c:3:2 d:1:2") + '<ve-edge from="a" to="b" label="a very long label here"/>').html, /<text class="ve-el r" x="[\d.]+" y="113">/);
-assert.match(fl(nodes("a:1:1 b:2:3 c:2:2 d:1:2 e:1:3 f:2:1") + '<ve-edge from="a" to="b"/><ve-edge from="e" to="f"/>').warnings.join(), /from e to f runs under box/);
-assert.match(fl(nodes("a:1:2 m:2:2 c:3:2 d:1:1 e:3:1 f:2:1") + '<ve-edge from="a" to="c"/><ve-edge from="d" to="c"/>').warnings.join(), /from d to c runs under box/);
-assert.match(fl(nodes("a:1:1 b:2:1") + '<ve-edge from="b" to="a"/><ve-edge from="a" to="b"/>').html, /d="M280 60H156"[\s\S]*d="M156 36H280"/);
+assert.match(route(nodes("a:1:1 b:3:3 c:3:2 d:1:2") + '<ve-edge from="a" to="b" label="a very long label here"/>').html, /<text class="ve-el r" x="[\d.]+" y="113">/);
+assert.match(route(nodes("a:1:1 b:2:3 c:2:2 d:1:2 e:1:3 f:2:1") + '<ve-edge from="a" to="b"/><ve-edge from="e" to="f"/>').warnings.join(), /from e to f runs under box/);
+assert.match(route(nodes("a:1:2 m:2:2 c:3:2 d:1:1 e:3:1 f:2:1") + '<ve-edge from="a" to="c"/><ve-edge from="d" to="c"/>').warnings.join(), /from d to c runs under box/);
+assert.match(route(nodes("a:1:1 b:2:1") + '<ve-edge from="b" to="a"/><ve-edge from="a" to="b"/>').html, /d="M280 60H156"[\s\S]*d="M156 36H280"/);
+
+// on a page a <ve-flow> box grows to its text (140-220 units); text past two lines at 220 wraps on and warns, and a word is cut only when it alone is wider than the box
+const box = (t, sub = "") => renderPage(page(`<figure><ve-flow label="l"><ve-node id="a" at="1 1"${sub && ` sub="${sub}"`}>${t}</ve-node></ve-flow></figure>`)).warnings;
+assert.deepEqual(box("abcdefghijklmn", "deleteProject()1"), []);
+assert.deepEqual(box("세션 토큰 갱신"), []);
+assert.deepEqual(box("Auth\n          service"), []);
+assert.deepEqual(box("abcdefghijklmno", "토큰 저장소 위치 확인"), []);
+const cut = renderPage(page(`<figure><ve-flow label="l"><ve-node id="a" at="1 1">explain.sh : ~/.claude/settings.json 의 language 읽기</ve-node></ve-flow></figure>`));
+assert.match(cut.warnings.join(), /takes 3 lines in its box/); assert.match(cut.html, />[^<]*settings\.json[^<]*<\/text>/);
+
+// a <ve-flow> wider than a page column (5 boxes in a row) warns, and its layout stays as written; a long label beside a vertical arrow wraps, so 4 still fit
+const flow = (n) => renderPage(page(`<figure><ve-flow label="l">${[...Array(n)].map((_, i) => `<ve-node id="n${i}" at="${i + 1} 1">N</ve-node>`).join("")}</ve-flow></figure>`));
+assert.deepEqual(flow(4).warnings, []);
+assert.match(flow(5).warnings.join(), /needs 1053 px to keep labels at 12 px, wider than a page column/);
+assert.match(flow(5).html, /ve-flow"[^>]*viewBox="\S+ \S+ 1228 96"/);
+assert.deepEqual(renderPage(page(`<figure><ve-flow label="l"><ve-node id="a" at="4 1">A</ve-node><ve-node id="b" at="4 2">B</ve-node><ve-edge from="a" to="b" label="retries with exponential backoff later"/></ve-flow></figure>`)).warnings, []);
+
+// on a plan a box keeps 140×64: a title past about 14 characters or a sub line past about 16 warns, and the box stays as written
+const plan = (t, sub = "") => { const warnings = [], f = find(parseHtml(`<ve-flow label="l"><ve-node id="a" at="1 1"${sub && ` sub="${sub}"`}>${t}</ve-node></ve-flow>`), (x) => x.name === "ve-flow")[0]; return [warnings, expandFlow(f, { errors: [], warnings, where: (k) => `<${k.name}>`, ref: () => "" })]; };
+assert.deepEqual(plan("abcdefghijklmn", "deleteProject()1")[0], []);
+assert.match(plan("abcdefghijklmno")[0].join(), /"abcdefghijklmno" is 15 characters wide; a box title fits about 14/);
+assert.match(plan("API", "토큰 저장소 위치 확인")[0].join(), /"토큰 저장소 위치 확인" is 21 characters wide; a box sub line fits about 16/);
+assert.match(plan("abcdefghijklmno")[1], /<rect class="sh" width="140" height="64" rx="6"\/>/);
+// a cut never splits an emoji, a word is cut only at the widest box, a label below its arrow stays inside the drawing,
+// and a model's arrow labels size the gaps too (upstream's player fixture warned that two labels were wider than their arrow)
+const emoji = renderPage(page(`<figure><ve-flow label="l"><ve-node id="a" at="1 1">A</ve-node><ve-node id="b" at="2 1">B</ve-node><ve-edge from="a" to="b" label="aaaaaaaaaaaaa🚀bbbbbbbbbbbbb"/></ve-flow></figure>`)).html;
+assert.doesNotMatch(emoji, /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
+assert.match(renderPage(page('<figure><ve-flow label="l"><ve-node id="a" at="1 1">Authentication</ve-node></ve-flow></figure>')).html, />Authentication<\/text>/);
+const below = renderPage(page(`<figure><ve-flow label="l"><ve-node id="a" at="1 1">A</ve-node><ve-node id="b" at="2 1">B</ve-node><ve-edge from="a" to="b" label="x"/><ve-edge from="a" to="b" label="word word word word word word word word word word word word word word word word word word"/></ve-flow></figure>`)).html;
+const [, vy, , vh] = below.match(/ve-flow"[^>]*viewBox="([^"]+)"/)[1].split(" ").map(Number);
+assert.ok(Math.max(...[...below.matchAll(/<tspan x="[\d.]+" y="([\d.]+)"/g)].map((m) => +m[1])) + 6 <= vy + vh);
+const machines = new URL("fixtures/machines/", import.meta.url).pathname;
+assert.deepEqual(renderPage(readFileSync(machines + "player.src.html", "utf8"), { root: machines + "repo" }).warnings, []);
+// a long label on the last leg of a fanning turn stays above the box it points to
+const diag = renderPage(page(`<figure><ve-flow label="l"><ve-node id="a" at="1 1">A</ve-node><ve-node id="b" at="2 2">B</ve-node><ve-node id="c" at="3 2">C</ve-node><ve-edge from="a" to="b" label="word word word word word word word word word word word word word word word word word word word word word word word word"/><ve-edge from="a" to="c" label="go"/></ve-flow></figure>`)).html;
+assert.ok(Math.max(...[...diag.matchAll(/<tspan x="[\d.]+" y="([\d.]+)"/g)].map((m) => +m[1])) + 6 <= +diag.match(/translate\([\d.]+ ([\d.]+)\)"><rect[^>]*\/><text[^>]*>B</)[1]);
 
 assert.deepEqual(renderPage(page(`${fig("a")}<a href="#c"></a>`)).errors, ['line 2 <a>: href="#c" names no numbered <figure>']);
 assert.deepEqual(renderPage(page(`<details><summary>More</summary>\n${fig("a")}`)).errors, ["line 2 <details>: never closed; add </details>"]);
