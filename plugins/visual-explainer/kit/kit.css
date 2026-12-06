@@ -176,7 +176,7 @@ figcaption { font-size: var(--t-body); color: var(--text-dim); margin-top: var(-
 .ve-el.l { text-anchor: end; } .ve-el.r { text-anchor: start; }
 /* a dashed boundary around a group, with a mono tag in its corner */
 .ve-bnd { fill: none; stroke: var(--border-bright); stroke-width: 1; stroke-dasharray: 6 5; }
-.ve-bnd-t { fill: var(--text-dim); font: 600 14px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; }
+.ve-bnd-t { fill: var(--text-dim); font: 600 14px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; paint-order: stroke; stroke: var(--bg); stroke-width: 5px; stroke-linejoin: round; }
 /* a plain mono label on a drawing (a note, a count); .key and .risk color it */
 .ve-tag { fill: var(--text-dim); font: 500 14px var(--font-mono); }
 .ve-tag.key { fill: var(--accent); } .ve-tag.risk { fill: var(--risk); }
