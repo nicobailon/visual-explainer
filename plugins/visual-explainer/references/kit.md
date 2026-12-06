@@ -34,7 +34,7 @@ The kit is the shared CSS, fonts, SVG defs, and script of every page. You write 
 
 The renderer adds the charset, viewport, favicon, fonts, kit CSS and script, and the SVG defs (`#ve-ah` arrowhead, `#ve-node` fill, `#ve-w-on` / `#ve-w-off` waffle cells).
 
-It also numbers each empty `.fig-n` in page order, and writes that number into an empty `<a href="#id"></a>` that points at `<figure id="id">`. A tag left open or a closing tag with nothing to close is a render error.
+It also numbers each empty `.fig-n` in page order, and writes that number into an empty `<a href="#id"></a>` that points at `<figure id="id">`. A tag left open is a render error; a closing tag with nothing to close is dropped, as a browser drops it, with a warning.
 
 **Registers:** `data-register="instrument"` (default), `blueprint`, `paper`, or `editorial` (`style-guide.md`). Use the tokens as `var(--accent)`, `var(--s-4)`; a page's own `:root { --accent: … }` wins over the kit.
 

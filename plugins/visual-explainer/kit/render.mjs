@@ -67,6 +67,8 @@ export function renderPage(source, { sendBack = false, root = process.cwd(), mod
   if (!links.length && !tags.length && !mermaids.length) return { html: source, kit: false, errors, warnings, report: count(doc, charts) };
   const lineOf = (pos) => source.slice(0, pos).split("\n").length;
   const where = (n) => `line ${lineOf(n.pos)} <${n.name}${n.attrs.id ? `#${n.attrs.id}` : ""}>`;
+  // a closing tag that closes nothing is dropped, as a browser drops it, before any tag reads its text
+  for (const s of doc.strays.filter((x) => !OPTIONAL_END.has(x.name))) { s.node.text = ""; warnings.push(`line ${lineOf(s.pos)} </${s.name}>: closes nothing, so it was dropped; remove it`); }
   if (!links.length) errors.push(`${where(tags[0])}: tags need the kit; add <link rel="stylesheet" href="kit.css" data-ve-kit> to <head>`);
   if (links.length > 1) errors.push(`${links.length} <link data-ve-kit> elements; keep one in <head>`);
   const register = find(doc, (n) => n.name === "html")[0]?.attrs["data-register"] || "instrument";
@@ -157,7 +159,6 @@ export function renderPage(source, { sendBack = false, root = process.cwd(), mod
   // a browser repairs a missing or extra closing tag without a word, often by pulling the rest of the page into one figure or panel
   // a raw-text tag (script, style) with no ending gets closeRaw "" from the parser, so a falsy closeRaw is a missing one
   for (const n of find(doc, (x) => !x.selfClose && !x.closeRaw && !OPTIONAL_END.has(x.name))) errors.push(`${where(n)}: never closed; add </${n.name}>`);
-  for (const s of doc.strays.filter((x) => !OPTIONAL_END.has(x.name))) errors.push(`line ${lineOf(s.pos)} </${s.name}>: closes nothing; remove it`);
   // figures are numbered in page order, so adding or moving one never leaves two "Fig. 15"s or a stale "(Fig. 17)"
   const numbered = find(doc, (x) => hasClass(x, "fig-n") && FIG_TEXT.test(textOf(x)));
   for (const [i, s] of numbered.entries()) s.children = [{ text: `Fig. ${i + 1}` }];

@@ -14,7 +14,13 @@ assert.equal(renderPage(numbered.html).html, numbered.html);
 
 assert.deepEqual(renderPage(page(`${fig("a")}<a href="#c"></a>`)).errors, ['line 2 <a>: href="#c" names no numbered <figure>']);
 assert.deepEqual(renderPage(page(`<details><summary>More</summary>\n${fig("a")}`)).errors, ["line 2 <details>: never closed; add </details>"]);
-assert.deepEqual(renderPage(page(`${fig("a")}\n</figure><p>ok</p>`)).errors, ["line 3 </figure>: closes nothing; remove it"]);
+// a closing tag that closes nothing is dropped (a browser drops it too) with a warning, and the page is still written
+const stray = renderPage(page(`${fig("a")}\n</figure><p>ok</p>`));
+assert.deepEqual([stray.errors, stray.warnings], [[], ["line 3 </figure>: closes nothing, so it was dropped; remove it"]]);
+assert.match(stray.html, /<\/figure>\n<p>ok<\/p>/);
+// dropped before the tags read their text, so a chart label does not keep it
+const inBar = renderPage(page(`<ve-bars max="9" label="Reads"><ve-bar value="1">hit</span></ve-bar></ve-bars>`));
+assert.deepEqual([inBar.errors.length, /hit<\/span>/.test(inBar.html)], [0, false]);
 assert.deepEqual(renderPage(page(fig("a")).replace("</main>", "</main>\n<script>let x = 1;")).errors, ["line 4 <script>: never closed; add </script>"]);
 
 // charts with the same max share one scale: their columns fit the widest label and value of the group (9 and 6 cells at least), so the bars line up
