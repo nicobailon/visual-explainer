@@ -52,6 +52,7 @@ export function expandFlow(n, { errors, warnings, where, ref, callout = () => ""
   }
   for (const [id, { k }] of regions) if (boxes.has(id)) errors.push(`${where(k)}: id="${id}" is also a <ve-node>; an arrow could not tell them apart`);
   for (const e of edges) for (const end of ["from", "to"]) if (!boxes.has(e.attrs[end])) errors.push(`${where(e)}: ${end}="${e.attrs[end] ?? ""}" names no <ve-node>`);
+  for (const e of edges) if (e.attrs.from && e.attrs.from === e.attrs.to) errors.push(`${where(e)}: an arrow from "${e.attrs.from}" to itself cannot be drawn; remove it`);
   if (!n.attrs.label) warnings.push(`${where(n)}: add label="…", one sentence a screen reader can read instead of the picture`);
   if (!boxes.size) { errors.push(`${where(n)}: needs at least one <ve-node>`); return ""; }
   // a model draws the arrows and sets the steps: the walk replaces what an author would write by hand
