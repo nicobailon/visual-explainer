@@ -168,10 +168,17 @@ export function expandFlow(n, { errors, warnings, where, ref, callout = () => ""
       // and a straight vertical one hops beside its column, through the gap on the right
       // its two legs into the gap count too: a wide label beside the column can push the hop past the next box
       if (page && under(segs, a, b)) {
-        // it runs right of every label beside the other vertical arrows of its column, and one lane right of any line already taken
+        // it runs right of every label beside the other vertical arrows of its column, then takes the first lane inside the gap that no
+        // arrow runs down and no box hides, right of the middle first: a warning that asks for the boxes to be moved reads worse than that
         const beside = edges.filter((t) => t !== e && t.attrs.label && colOf.get(t.attrs.from) === colOf.get(t.attrs.to) && colOf.get(t.attrs.from) === colOf.get(e.attrs.from)).map((t) => labelW(t.attrs.label));
-        let cx = Math.max(a.x + W + GX / 2, ax + 20 + Math.max(0, ...beside));
-        while (zClashes(cx)) cx += LANE;
+        const mid = Math.max(a.x + W + GX / 2, ax + 20 + Math.max(0, ...beside));
+        const laneClear = (x) => !zClashes(x) && !under([[a.x + W, ay, x, ay], [x, ay, x, by], [x, by, b.x + W, by]], a, b);
+        const lanes = [mid];
+        for (let s = LANE; mid + s < a.x + W + GX; s += LANE) lanes.push(mid + s);
+        for (let s = LANE; mid - s > a.x + W; s += LANE) lanes.push(mid - s);
+        let cx = lanes.find(laneClear) ?? mid;
+        // every lane in the gap is taken: step right past it, so no two lines overlap and the box warning says what is left
+        if (!laneClear(cx)) { cx = mid; while (zClashes(cx)) cx += LANE; }
         const xj = cx + off;
         zLegs.push([xj, Math.min(ay, by), Math.max(ay, by), pair, e.attrs.from, e.attrs.to]); segs = [[a.x + W, ay, xj, ay], [xj, ay, xj, by], [xj, by, b.x + W, by]]; d = `M${a.x + W} ${ay + off}H${xj}V${by + off}H${b.x + W}`; mx = xj; my = (ay + by) / 2; hi = Math.max(hi, xj + 8);
       }

@@ -86,6 +86,11 @@ assert.match(hopThenRoute.html, /d="M156 156H206V396H156"[\s\S]*d="M156 420H230V
 const labelledHop = route(nodes("a:1:1 m:2:1 c:1:2 t:1:3 b:2:3 d:1:4"), '<ve-edge from="c" to="d" label="abcdefghij abcdefghij"/><ve-edge from="a" to="b"/>');
 assert.deepEqual(labelledHop.warnings, []);
 assert.match(labelledHop.html, /d="M156 168H225V408H156"[\s\S]*d="M86 80V108H364V256"/);
+// a lane inside the gap that no arrow runs down and no box hides is taken before stepping past the gap: four hops beside one column
+// land at 218, 242, 266 and 194, the last one clear of the box x that sits past the gap
+const crowded = route(nodes("a:1:1 b:1:2 c:1:3 d:1:4 e:1:5 f:1:6 g:1:7 h:1:8 x:2:5"), '<ve-edge from="a" to="e"/><ve-edge from="b" to="f"/><ve-edge from="c" to="g"/><ve-edge from="d" to="h"/>');
+assert.deepEqual(crowded.warnings, []);
+assert.match(crowded.html, /d="M156 48H218V528H156"[\s\S]*d="M156 168H242V648H156"[\s\S]*d="M156 288H266V768H156"[\s\S]*d="M156 408H194V888H156"/);
 // every unrelated hop beside one column takes the next lane right, however many there are
 const threeHops = route(nodes("a:1:1 b:1:2 c:1:3 d:1:4 e:1:5 f:1:6"), '<ve-edge from="a" to="d"/><ve-edge from="b" to="e"/><ve-edge from="c" to="f"/>');
 assert.deepEqual(threeHops.warnings, []);
