@@ -15,5 +15,6 @@ assert.deepEqual(renderPage(page(`${fig("a")}<a href="#c"></a>`)).errors, ['line
 assert.deepEqual(renderPage(page(`<details><summary>More</summary>\n${fig("a")}`)).errors, ["line 2 <details>: never closed; add </details>"]);
 assert.deepEqual(renderPage(page(`${fig("a")}\n</figure><p>ok</p>`)).errors, ["line 3 </figure>: closes nothing; remove it"]);
 assert.deepEqual(renderPage(page(fig("a")).replace("</main>", "</main>\n<script>let x = 1;")).errors, ["line 4 <script>: never closed; add </script>"]);
+assert.deepEqual(renderPage(page('<figure><ve-flow label="l"><ve-node id="a" at="1 1">A</ve-node><ve-edge from="a" to="a" label="retry"/></ve-flow></figure>')).errors, ['line 2 <ve-edge>: an arrow from "a" to itself cannot be drawn; remove it']);
 
 console.log("Figure check passed");
