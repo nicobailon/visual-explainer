@@ -8,7 +8,7 @@
 import { cells, esc, hasClass, kids, textOf } from "./html.mjs";
 import { drawAuto, drawModel } from "./machine.mjs";
 
-const GY0 = 56, PAD = 16, TCH = 124 / 14, CH = 8.72; // per cell: a 17-unit title, and 14-unit mono text: a sub line or an arrow label (Geist Mono, measured 0.623 em)
+const GY0 = 56, PAD = 16, TCH = 124 / 14, CH = 8.72, LANE = 24; // LANE is the distance between two arrows that run side by side // per cell: a 17-unit title, and 14-unit mono text: a sub line or an arrow label (Geist Mono, measured 0.623 em)
 const RX = 14, RT = 30; // a region's padding beside and below its nodes, and above them, where its label sits; two regions in adjacent rows keep GY − RX − RT apart
 const inPair = (s, i) => /[\uDC00-\uDFFF]/.test(s[i] ?? ""); // a cut at i would split an emoji (a UTF-16 surrogate pair)
 export const ifAttrs = (k, cls = "") => `${k.attrs["data-if"] ? ` data-if="${esc(k.attrs["data-if"])}"` : ""}${cls || k.ifOff ? ` class="${cls}${k.ifOff ? `${cls ? " " : ""}is-if-off` : ""}"` : ""}`;
@@ -143,9 +143,13 @@ export function expandFlow(n, { errors, warnings, where, ref, callout = () => ""
     const twins = edges.filter((t) => (t.attrs.from === e.attrs.from && t.attrs.to === e.attrs.to) || (t.attrs.from === e.attrs.to && t.attrs.to === e.attrs.from));
     // a pair written both ways keeps the side its ids give it; more twins spread in write order
     const pair = [e.attrs.from, e.attrs.to].sort().join(">");
-    const off = twins.length === 2 && twins[0].attrs.from !== twins[1].attrs.from ? (e.attrs.from < e.attrs.to ? -12 : 12) : twins.length > 1 ? (twins.indexOf(e) - (twins.length - 1) / 2) * Math.min(24, (H - 16) / (twins.length - 1)) : 0;
+    const off = twins.length === 2 && twins[0].attrs.from !== twins[1].attrs.from ? (e.attrs.from < e.attrs.to ? -LANE / 2 : LANE / 2) : twins.length > 1 ? (twins.indexOf(e) - (twins.length - 1) / 2) * Math.min(LANE, (H - 16) / (twins.length - 1)) : 0;
     const [ax, ay, bx, by] = [a.x + W / 2, a.y + H / 2, b.x + W / 2, b.y + H / 2];
     const x1 = bx > ax ? a.x + W : a.x, y2 = by > ay ? b.y : b.y + H;
+    // a twin group is placed as one block: how far its outermost arrow sits from its middle
+    const twinSpan = twins.length > 1 ? Math.min(LANE / 2 * (twins.length - 1), (H - 16) / 2) : 0;
+    // a line another arrow with no end in common runs down here, within one lane of where this one would go
+    const zClashes = (cx) => zLegs.some(([x, t, u, k, f, o]) => k !== pair && f !== e.attrs.from && o !== e.attrs.to && t < Math.max(ay, by) && u > Math.min(ay, by) && Math.abs(x - cx) < twinSpan + LANE - 0.5);
     let d, mx, my, segs, lw = 0, vertical = false;
     if (lift) {
       // a step every other node of a region takes to one of them: out of the region's side and back in to that node
@@ -162,11 +166,15 @@ export function expandFlow(n, { errors, warnings, where, ref, callout = () => ""
     }
     else if (ax === bx) { const y1 = by > ay ? a.y + H : a.y; segs = [[ax, y1, ax, y2]]; d = `M${ax + off} ${y1}V${y2}`; mx = ax + off; my = Math.abs(y2 - y1) > GY + 1 ? y1 + Math.sign(y2 - y1) * GY / 2 : (y1 + y2) / 2; vertical = true;
       // and a straight vertical one hops beside its column, through the gap on the right
-      // it runs right of every label beside the other vertical arrows of its column
-      const beside = edges.filter((t) => t !== e && t.attrs.label && colOf.get(t.attrs.from) === colOf.get(t.attrs.to) && colOf.get(t.attrs.from) === colOf.get(e.attrs.from)).map((t) => labelW(t.attrs.label));
-      const xj = Math.max(a.x + W + GX / 2, ax + 20 + Math.max(0, ...beside)) + off;
       // its two legs into the gap count too: a wide label beside the column can push the hop past the next box
-      if (page && under(segs, a, b)) { segs = [[a.x + W, ay, xj, ay], [xj, ay, xj, by], [xj, by, b.x + W, by]]; d = `M${a.x + W} ${ay + off}H${xj}V${by + off}H${b.x + W}`; mx = xj; my = (ay + by) / 2; hi = Math.max(hi, xj + 8); }
+      if (page && under(segs, a, b)) {
+        // it runs right of every label beside the other vertical arrows of its column, and one lane right of any line already taken
+        const beside = edges.filter((t) => t !== e && t.attrs.label && colOf.get(t.attrs.from) === colOf.get(t.attrs.to) && colOf.get(t.attrs.from) === colOf.get(e.attrs.from)).map((t) => labelW(t.attrs.label));
+        let cx = Math.max(a.x + W + GX / 2, ax + 20 + Math.max(0, ...beside));
+        while (zClashes(cx)) cx += LANE;
+        const xj = cx + off;
+        zLegs.push([xj, Math.min(ay, by), Math.max(ay, by), pair, e.attrs.from, e.attrs.to]); segs = [[a.x + W, ay, xj, ay], [xj, ay, xj, by], [xj, by, b.x + W, by]]; d = `M${a.x + W} ${ay + off}H${xj}V${by + off}H${b.x + W}`; mx = xj; my = (ay + by) / 2; hi = Math.max(hi, xj + 8);
+      }
     }
     else {
       // today's turn (along the start's row, then into the end's column) unless it runs under a box and the other turn does not
@@ -174,13 +182,13 @@ export function expandFlow(n, { errors, warnings, where, ref, callout = () => ""
       // when both turns run under a box, the arrow steps across in the empty gap beside the end's column
       const zr = (g) => [[x1, ay, g, ay], [g, ay, g, by], [g, by, x2, by]], gaps = bx > ax ? [b.x - GX / 2, a.x + W + GX / 2] : [b.x + W + GX / 2, a.x - GX / 2];
       // arrows with one end in common may share the gap line, like a fan; others may not
-      const zFree = (g) => !under(zr(g), a, b) && !zLegs.some(([x, t, u, k, f, o]) => x === g && k !== pair && f !== e.attrs.from && o !== e.attrs.to && t < Math.max(ay, by) && u > Math.min(ay, by));
+      const zFree = (g) => !under(zr(g), a, b) && !zClashes(g);
       const xg = gaps.find(zFree) ?? gaps[0], zs = zr(xg);
       // and when that is blocked too, on a page, it steps out into the empty gap between rows, runs across it, and into the end's column
       const yr = (g) => [[ax, y1, ax, g], [ax, g, bx, g], [bx, g, bx, y2]], yg = page && blocked && !zFree(xg) ? (by > ay ? [a.y + H + GY / 2, b.y - GY / 2] : [a.y - GY / 2, b.y + H + GY / 2]).find((g) => !under(yr(g), a, b) && !shares(g, ax, bx)) : undefined;
       if (blocked && !under([[ax, y1, ax, by], [ax, by, x2, by]], a, b)) { segs = [[ax, y1, ax, by], [ax, by, x2, by]]; lw = Math.abs(x2 - ax); d = `M${ax + off} ${y1}V${by + off}H${x2}`; mx = (ax + x2) / 2; my = by + off; }
       // its label sits in the first gap after the start's row, never beside a box of a row it passes (midway when its box fans out, so the fan's labels do not stack)
-      else if (blocked && zFree(xg)) { zLegs.push([xg, Math.min(ay, by), Math.max(ay, by), pair, e.attrs.from, e.attrs.to]); segs = zs; d = `M${x1} ${ay + off}H${xg + off}V${by + off}H${x2}`;
+      else if (blocked && zFree(xg)) { zLegs.push([xg + off, Math.min(ay, by), Math.max(ay, by), pair, e.attrs.from, e.attrs.to]); segs = zs; d = `M${x1} ${ay + off}H${xg + off}V${by + off}H${x2}`;
         mx = xg + off; my = !fanned.has(e.attrs.from) && Math.abs(by - ay) > H + GY + 1 ? ay + Math.sign(by - ay) * (H + GY) / 2 : (ay + by) / 2; vertical = true; }
       else if (yg !== undefined) { rowLegs.push([yg, Math.min(ax, bx), Math.max(ax, bx)]); segs = yr(yg); lw = Math.abs(bx - ax); d = `M${ax + off} ${y1}V${yg + off}H${bx + off}V${y2}`; mx = (ax + bx) / 2; my = yg + off; }
       else {
@@ -198,6 +206,7 @@ export function expandFlow(n, { errors, warnings, where, ref, callout = () => ""
     const lines = e.attrs.label ? labelLines(e.attrs.label) : [], room = lw - 8, need = e.attrs.label ? labelW(e.attrs.label) : 0, squeeze = page && !vertical && lines.length === 1 && room > 0 && need > room && need <= room * 1.25 ? ` textLength="${room}" lengthAdjust="spacingAndGlyphs"` : "";
     if (page && e.attrs.label && !vertical && need > room) warnings.push(`${where(e)}: label="${e.attrs.label}" is wider than the arrow it sits on; shorten it`);
     // of two vertical arrows side by side, the left one's label goes on its left, so the labels never cross the other arrow
+    // shortcut: a hop pushed right keeps its label on the right, so a long label can still reach into the next column's box; the gap only holds a label beside the column's own axis, so revisit when the hop lane and the label side are sized together
     const left = lift ? side < 0 : vertical && off < 0, lx = vertical ? (left ? mx - 8 : mx + 8) : mx;
     if (vertical && e.attrs.label) { const span = need + 4; if (left) lo = Math.min(lo, lx - span); else hi = Math.max(hi, lx + span); }
     // more lines stack upward above an arrow, downward below it, and centered beside a vertical one
