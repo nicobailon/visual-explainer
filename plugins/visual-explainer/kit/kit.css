@@ -267,6 +267,8 @@ button:hover, button:focus-visible { border-color: var(--accent); }
 /* KPI strip: one frame, cells split by hairlines, each number with its picture. Flex, so a wrapped last row stretches instead of leaving an empty gray cell. */
 .kpis { display: flex; flex-wrap: wrap; gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: var(--r-2); overflow: hidden; }
 .kpi { flex: 1 1 14rem; background: var(--surface); padding: var(--s-5); display: grid; grid-template-rows: auto auto 1fr; gap: var(--s-3); min-width: 0; }
+/* a card with a bar chart wraps to a new row instead of shrinking the chart's labels under 12px */
+.kpi:has(.ve-bars) { min-width: min(100%, 20rem); }
 .kpi .val { font: 600 2.75rem/1 var(--font-body); font-variant-numeric: tabular-nums; letter-spacing: -.04em; }
 .ve-waffle { align-self: end; width: 11rem; height: auto; font: 500 13px var(--font-mono); overflow: visible; }
 .ve-waffle text { fill: var(--text-dim); dominant-baseline: central; }
