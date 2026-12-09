@@ -54,12 +54,15 @@ for (const root of document.querySelectorAll('.ve-steps')) {
 for (const nav of document.querySelectorAll('.ve-toc')) {
   const links = [...nav.querySelectorAll('a[href^="#"]')], pos = nav.querySelector('.pos');
   const targets = links.map((a) => {
-    const t = document.getElementById(decodeURIComponent(a.hash.slice(1)));
-    if (!t) throw new Error(`the section nav links to ${a.hash}, but no element has that id`);
+    let id = a.hash.slice(1);
+    try { id = decodeURIComponent(id); } catch { /* a raw % in an id stays as written */ }
+    const t = document.getElementById(id);
+    if (!t) console.error(`the section nav links to ${a.hash}, but no element has that id`);
     return t;
   });
+  if (targets.includes(null)) continue;
   const section = links.map((a, j) => (a.classList.contains('sub') ? links.findLastIndex((b, k) => k < j && !b.classList.contains('sub')) : j));
-  if (section.includes(-1)) throw new Error('the section nav starts with a .sub link; put its section first');
+  if (section.includes(-1)) { console.error('the section nav starts with a .sub link; put its section first'); continue; }
   const tops = links.filter((a, j) => section[j] === j);
   // the URL is written only after the reader scrolls: written on load, it would replace the #hash the browser is about to scroll to
   let shown = -1, queued = false, write = false;
