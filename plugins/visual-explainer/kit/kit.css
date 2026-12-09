@@ -91,6 +91,8 @@
 html { font-size: 17px; }
 * { box-sizing: border-box; margin: 0; }
 body { background: var(--bg); color: var(--text); font: 400 var(--t-body)/1.6 var(--font-body); text-wrap: pretty; font-kerning: normal; font-synthesis: none; -webkit-font-smoothing: antialiased; }
+:where(h1, h2, h3, p, li, td, th, figcaption, summary):where(:not(:lang(zh), :lang(ja))) { word-break: keep-all; overflow-wrap: break-word; }
+:where(:not(:lang(zh), :lang(ja)) > :is(:lang(zh), :lang(ja))) { word-break: normal; }
 ::selection { background: var(--accent-dim); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 main { max-width: 64rem; margin: 0 auto; padding: var(--s-8) var(--s-5); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-8); }
@@ -138,12 +140,12 @@ code { font: .875em var(--font-mono); font-variant-ligatures: none; }
 .ve-toc a:hover { color: var(--text); }
 .ve-toc a[aria-current] { color: var(--text); background: var(--accent-dim); }
 .ve-toc .pos { font: 500 var(--t-label) var(--font-mono); color: var(--text-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
-:where(body:has(> .ve-toc) main > *, body:has(> .ve-toc) main [id]) { scroll-margin-top: 4rem; }
+:where(body:has(.ve-toc) main > *, body:has(.ve-toc) main [id]) { scroll-margin-top: 4rem; }
 /* a.sub links an h3 subsection: the top bar leaves it out (its section is marked instead); data-layout="side" turns the bar into a
    left column on a wide screen, where subsections show indented */
 .ve-toc a.sub { display: none; }
 @media screen and (min-width: 72rem) {
-  body:has(> .ve-toc[data-layout="side"]) main { margin-left: max(16rem, (100% - 64rem) / 2); max-width: min(64rem, 100% - 16rem); }
+  body:has(.ve-toc[data-layout="side"]) main { margin-left: max(16rem, (100% - 64rem) / 2); max-width: min(64rem, 100% - 16rem); }
   .ve-toc[data-layout="side"] { position: fixed; inset: 0 auto 0 0; width: 14rem; flex-direction: column; align-items: stretch; gap: var(--s-3); padding: var(--s-8) var(--s-4); border-bottom: 0; overflow-y: auto; }
   .ve-toc[data-layout="side"] > div { flex: none; flex-direction: column; gap: 0; padding: 0; overflow: visible; mask-image: none; }
   .ve-toc[data-layout="side"] a { padding: var(--s-1) var(--s-2); white-space: normal; }
@@ -174,7 +176,7 @@ figcaption { font-size: var(--t-body); color: var(--text-dim); margin-top: var(-
 .ve-el.l { text-anchor: end; } .ve-el.r { text-anchor: start; }
 /* a dashed boundary around a group, with a mono tag in its corner */
 .ve-bnd { fill: none; stroke: var(--border-bright); stroke-width: 1; stroke-dasharray: 6 5; }
-.ve-bnd-t { fill: var(--text-dim); font: 600 14px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; }
+.ve-bnd-t { fill: var(--text-dim); font: 600 14px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; paint-order: stroke; stroke: var(--bg); stroke-width: 5px; stroke-linejoin: round; }
 /* a plain mono label on a drawing (a note, a count); .key and .risk color it */
 .ve-tag { fill: var(--text-dim); font: 500 14px var(--font-mono); }
 .ve-tag.key { fill: var(--accent); } .ve-tag.risk { fill: var(--risk); }
@@ -275,6 +277,7 @@ button:hover, button:focus-visible { border-color: var(--accent); }
 .ve-bars text { fill: var(--text-dim); dominant-baseline: central; }
 .ve-bars rect { fill: var(--border-bright); transform-box: fill-box; transform-origin: left; transition: transform 900ms var(--ease) 150ms; }
 .ve-bars .hot { fill: var(--accent); }
+.ve-bars .neg { transform-origin: right; }
 .ve-bars .hot + text { fill: var(--text); }
 
 /* small multiples: one mini diagram per case; the changed part takes the case's status color */

@@ -7,7 +7,7 @@ import { lstatSync, readFileSync, realpathSync, renameSync, writeFileSync } from
 import { spawn } from "node:child_process";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { decode, esc, find, hasClass, inner, kids, parseHtml, serialize, textOf, words } from "./html.mjs";
+import { cells, decode, esc, find, hasClass, inner, kids, parseHtml, serialize, textOf, words } from "./html.mjs";
 import { expandFlow } from "./flow.mjs";
 import { plural } from "./machine.mjs";
 import { expandAsk } from "./ask.mjs";
@@ -67,6 +67,8 @@ export function renderPage(source, { sendBack = false, root = process.cwd(), mod
   if (!links.length && !tags.length && !mermaids.length) return { html: source, kit: false, errors, warnings, report: count(doc, charts) };
   const lineOf = (pos) => source.slice(0, pos).split("\n").length;
   const where = (n) => `line ${lineOf(n.pos)} <${n.name}${n.attrs.id ? `#${n.attrs.id}` : ""}>`;
+  // a closing tag that closes nothing is dropped, as a browser drops it, before any tag reads its text
+  for (const s of doc.strays.filter((x) => !OPTIONAL_END.has(x.name))) { s.node.text = ""; warnings.push(`line ${lineOf(s.pos)} </${s.name}>: closes nothing, so it was dropped; remove it`); }
   if (!links.length) errors.push(`${where(tags[0])}: tags need the kit; add <link rel="stylesheet" href="kit.css" data-ve-kit> to <head>`);
   if (links.length > 1) errors.push(`${links.length} <link data-ve-kit> elements; keep one in <head>`);
   const register = find(doc, (n) => n.name === "html")[0]?.attrs["data-register"] || "instrument";
@@ -88,7 +90,7 @@ export function renderPage(source, { sendBack = false, root = process.cwd(), mod
   const ids = new Map();
   for (const t of tags) {
     if (t.name === "ve-ask") t.html = expandAsk(t, { errors, warnings, where, ids, k: asks.indexOf(t) + 1, total: asks.length, page: true });
-    else t.html = t.name === "ve-flow" ? expandFlow(t, { errors, warnings, where, ref, page: true, root, models }) : TAGS[t.name](t, { errors, warnings, where });
+    else t.html = t.name === "ve-flow" ? expandFlow(t, { errors, warnings, where, ref, page: true, root, models }) : TAGS[t.name](t, { errors, warnings, where, tags });
   }
   // A walked flow replays its walk: the figure's captions must match its steps, or the render writes them (and the player).
   const replayed = new Set();
@@ -157,7 +159,6 @@ export function renderPage(source, { sendBack = false, root = process.cwd(), mod
   // a browser repairs a missing or extra closing tag without a word, often by pulling the rest of the page into one figure or panel
   // a raw-text tag (script, style) with no ending gets closeRaw "" from the parser, so a falsy closeRaw is a missing one
   for (const n of find(doc, (x) => !x.selfClose && !x.closeRaw && !OPTIONAL_END.has(x.name))) errors.push(`${where(n)}: never closed; add </${n.name}>`);
-  for (const s of doc.strays.filter((x) => !OPTIONAL_END.has(x.name))) errors.push(`line ${lineOf(s.pos)} </${s.name}>: closes nothing; remove it`);
   // figures are numbered in page order, so adding or moving one never leaves two "Fig. 15"s or a stale "(Fig. 17)"
   const numbered = find(doc, (x) => hasClass(x, "fig-n") && FIG_TEXT.test(textOf(x)));
   for (const [i, s] of numbered.entries()) s.children = [{ text: `Fig. ${i + 1}` }];
@@ -168,6 +169,35 @@ export function renderPage(source, { sendBack = false, root = process.cwd(), mod
     else errors.push(`${where(a)}: href="${a.attrs.href}" names no numbered <figure>`);
   }
   if (errors.length) return { html: source, kit: true, errors, warnings };
+
+  // a page with 4+ sections (each with an <h2>) and no <nav> gets kit.md's section nav before <main>, one link per section;
+  // a section with no id gets s1, s2, … (an existing id is never changed), and a long heading is cut for the one-line bar
+  const mainEl = find(doc, (n) => n.name === "main")[0];
+  // only top-level sections count, and a section's h2 is its own, not one of a section inside it
+  const h2Of = (s) => { for (const k of kids(s)) { const h = k.name === "h2" ? k : k.name === "section" ? null : h2Of(k); if (h) return h; } };
+  const allSecs = mainEl && !find(doc, (n) => n.name === "nav").length ? find(mainEl, (n) => n.name === "section") : [], nested = new Set(allSecs.flatMap((s) => find(s, (x) => x.name === "section")));
+  const secs = allSecs.filter((s) => !nested.has(s)).map((s) => [s, h2Of(s)]).filter(([, h]) => h);
+  if (secs.length >= 4) {
+    const taken = new Set(find(doc, (n) => n.attrs?.id).map((n) => n.attrs.id));
+    // one nav link holds about 28 cells of a mono label
+    const short = (t) => { if (cells(t) <= 28) return t; let s = ""; for (const c of t) { if (cells(s + c) > 26) break; s += c; } const w = s.replace(/\s+\S*$/, ""); return `${cells(w) >= 13 ? w : s}…`; };
+    // a link reads the section's eyebrow (the .ve-label just before its h2) when every section has a distinct one of 20 cells or less
+    const eyebrow = ([s, h]) => { const p = s.children.includes(h) ? s : find(s, (n) => n.children?.includes(h))[0], ks = p ? kids(p) : []; const l = ks.slice(0, ks.indexOf(h)).findLast((k) => hasClass(k, "ve-label")); return l && textOf(l).trim().replace(/\s+/g, " "); };
+    const brows = secs.map(eyebrow), useBrows = brows.every((b) => b && cells(b) <= 20) && new Set(brows).size === brows.length;
+    const navLinks = secs.map(([s, h], i) => {
+      let id = s.attrs.id || h.attrs.id;
+      if (!id) {
+        for (id = `s${i + 1}`; taken.has(id); id += "-"); taken.add(id); s.attrs.id = id;
+        // an empty id="" is filled in, since a second id attribute loses: browsers keep the first
+        const empty = s.openRaw.match(/\sid\s*=\s*(?:"\s*"|'\s*')/i);
+        s.openRaw = empty ? s.openRaw.replace(empty[0], ` id="${id}"`) : s.openRaw.replace(/\s*>$/, ` id="${id}">`);
+      }
+      // encoded for the URL as well as escaped for HTML: kit.js reads the hash with decodeURIComponent, so a raw % throws and a space matches the wrong id
+      return `<a href="#${esc(encodeURIComponent(id))}">${esc(useBrows ? brows[i] : short(textOf(h).trim().replace(/\s+/g, " ")))}</a>`;
+    });
+    const parent = find(doc, (n) => n.children?.includes(mainEl))[0] ?? doc;
+    parent.children.splice(parent.children.indexOf(mainEl), 0, { html: `<nav class="ve-toc" aria-label="Sections"><div>${navLinks.join("")}</div><span class="pos"></span></nav>\n` });
+  }
 
   // a page with <ve-ask> also gets its styles and its part of the reply; a page with Mermaid gets the diagram colors
   const css = ["kit.css", ...(asks.length ? ["ask.css"] : []), ...(mermaids.length ? ["mermaid.css"] : [])].map((f) => readFileSync(join(here, f), "utf8")).join("");
