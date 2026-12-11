@@ -40,7 +40,7 @@ Step through a state machine one event at a time: the route each event took ligh
 | PPTX export | Best-effort static utility | `visual-explainer-pptx` converts simple HTML slide decks to `.pptx`; HTML remains the source of truth |
 | Video export | Local renderer (needs ffmpeg, Chrome, and `playwright-core`, installed separately) | `/generate-video` writes a video deck and `visual-explainer-video` records it to a 1080p MP4, frame by frame, narrated when a speech API key is set and captioned otherwise |
 | Antigravity CLI | Native Agent Skills path | Copy `plugins/visual-explainer/` to `~/.gemini/antigravity-cli/skills/visual-explainer` for global use or `.agents/skills/visual-explainer` for one workspace |
-| Codex CLI | Native skill path plus optional prompts | Copy to `~/.codex/skills/visual-explainer`; optional prompts go in `~/.codex/prompts/` if your Codex build supports them |
+| Codex CLI | Marketplace plugin or manual skill install | Install through the Codex CLI marketplace for namespaced skills such as `$visual-explainer:diff-review`, or copy the core skill manually |
 | OpenCode/opencode | Observed skill/command paths | Copy to `~/.config/opencode/skill/visual-explainer`; optional commands go in `~/.config/opencode/command/` |
 | Cursor | Native Agent Skills path | Copy `plugins/visual-explainer/` to `~/.cursor/skills/visual-explainer` globally or `.cursor/skills/visual-explainer` per workspace; optional legacy rule in `configs/cursor/` |
 | Agent Plugins clients | [Agent Plugins](https://agent-plugins.org/) 1.0.0 plugin | The repository root is the plugin: `plugin.json` plus `skills/visual-explainer`, a link to `plugins/visual-explainer/`. On Windows, clone with `git -c core.symlinks=true` so the link resolves |
@@ -142,7 +142,7 @@ Example checkout configuration:
 }
 ```
 
-The server exposes two tools: `visual_explainer_prepare` and `visual_explainer_render_html`. Render defaults to `open: false`; set `open: true` only when you want the server to request a browser or Glimpse window. It also exposes the bundled command templates as MCP prompts and the canonical `SKILL.md`, its `references/*.md`, the kit stylesheet, and command markdown as read-only resources.
+The server exposes two tools: `visual_explainer_prepare` and `visual_explainer_render_html`. Render defaults to `open: false`; set `open: true` only when you want the server to request a browser or Glimpse window. It also exposes the workflow skills as MCP prompts, plus the core skill, reference files, kit stylesheet, and workflow Markdown as read-only resources.
 
 **Antigravity CLI:**
 
@@ -246,7 +246,31 @@ try {
 
 Launch `agy` in the project and use `/skills` to confirm `visual-explainer` is discovered. Ask Antigravity to use the `visual-explainer` skill for diagrams, visual reviews, slide decks, and complex tables. Antigravity SDK projects can reuse the same `SKILL.md` content as an Agent Skill resource, but this repo does not ship a separate SDK wrapper. The bundled prompt templates remain reference markdown under `plugins/visual-explainer/commands/`; no separate Antigravity plugin adapter is included.
 
-**Codex CLI:**
+**Codex CLI (marketplace):**
+
+```bash
+codex plugin marketplace add nicobailon/visual-explainer
+codex plugin add visual-explainer@visual-explainer-marketplace
+codex plugin list --marketplace visual-explainer-marketplace --json
+```
+
+In a Codex session, type `$` to select a workflow. Use the same workflow names as Claude Code with the Codex skill prefix. For example, use `$visual-explainer:diff-review HEAD~1` or `$visual-explainer:generate-web-diagram Explain the login flow`. If you used a `source-command-*` skill name before, drop the `source-command-` prefix. Marketplace installation and skill discovery were verified with Codex CLI 0.174.0.
+
+Marketplace users can skip the manual skill and prompt copies below. Codex attempts to update eligible Git marketplaces at startup. To check on demand, run the command below. When the marketplace advances, Codex also refreshes its installed plugins from that marketplace.
+
+```bash
+codex plugin marketplace upgrade visual-explainer-marketplace
+```
+
+Install the optional MCP server and PPTX exporter with npm:
+
+```bash
+npm install --global visual-explainer
+```
+
+Register the MCP server in Codex with `codex mcp add visual-explainer -- visual-explainer-mcp`. See [MCP server setup](plugins/visual-explainer/mcp/README.md#run-from-a-package-install), [PPTX export](#slide-deck-mode), and [video rendering requirements](plugins/visual-explainer/references/video.md#check-then-render).
+
+**Codex CLI (manual skill install):**
 ```bash
 git clone --depth 1 https://github.com/nicobailon/visual-explainer.git /tmp/visual-explainer
 
@@ -512,9 +536,10 @@ plugins/
 └── visual-explainer/
     ├── .claude-plugin/
     │   └── plugin.json   ← plugin manifest
-    ├── SKILL.md           ← workflow + design principles
+    ├── SKILL.md           ← shared workflow and design principles
     ├── extension.ts       ← Pi native tool
-    ├── commands/          ← slash commands
+    ├── skills/            ← workflow skills for Claude Code and Codex
+    ├── commands/          ← generated command adapters for Pi and manual installs
     ├── kit/               ← shared page CSS and script, renderer, page check, vendored Pele for Mermaid
     ├── mcp/               ← local stdio MCP server
     ├── pptx/              ← best-effort static PPTX exporter
@@ -536,6 +561,8 @@ plugins/
 **Output:** `~/.agents/diagrams/filename.html` by default (native Pi can configure the directory above) → opens in browser. The agent writes a short source, `filename.src.html`, that links the shared kit; the renderer builds the page from it and keeps it for small revisions. When Chrome and `playwright-core` are available, the renderer also checks the page in a browser at phone and desktop widths and writes `filename.sheet.png`, a contact sheet of the first screen, the figures, and every step, which the agent looks at instead of taking its own screenshots. If your pages are only read on a desktop, set `VISUAL_EXPLAINER_WIDTHS=1280` to skip the phone pass. On request, the agent also writes `filename.md` as an AI-readable companion; it asks before replacing one. In Pi, agents can offer `visual_explainer` `prepare` after a substantial plan, architecture, diff, or implementation, then `render` to write and open the page. MCP hosts use the `visual-explainer-mcp` stdio server, whose render tool defaults to `open: false`.
 
 Pages are figure-first: the first screen shows the answer as a picture and one sentence. Each page uses one of four registers (Instrument for reviews and metrics, Blueprint for architecture, Paper for concepts, Editorial for recaps and decks), each with fixed fonts, a contrast-checked palette, and one shared spacing and type scale. Terms in the text and parts of the figure light up together on hover. Diagrams are hand-drawn inline SVG, so they match the page and can step through a process. Mermaid is used only when you ask for it. Tables carry status chips, metrics get bars and sparklines, and prose follows a Simplified Technical English style.
+
+Edit workflows in `plugins/visual-explainer/skills/<name>/SKILL.md`. Run `npm run generate:commands` after changing a name or description. It refreshes the adapters and removes obsolete generated files. Run `npm run check:commands` to check without writing.
 
 ## Limitations
 

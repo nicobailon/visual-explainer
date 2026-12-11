@@ -53,7 +53,7 @@ Render defaults to `open: false`. Set `open: true` only when you want the server
 
 ## Exposed prompts
 
-The server exposes the bundled command templates as MCP prompts:
+The server exposes the bundled workflow skills as MCP prompts:
 
 - `generate-web-diagram`
 - `generate-visual-plan`
@@ -66,11 +66,11 @@ The server exposes the bundled command templates as MCP prompts:
 - `fact-check`
 - `state-machine`
 
-Pass `request` to fill the template's `$@` argument.
+Pass `request` to supply the workflow input.
 
 ## Exposed resources
 
-The server exposes read-only resources for the canonical skill, its references, the kit stylesheet, and command templates:
+The server exposes read-only resources for the core skill, its references, the kit stylesheet, and workflow Markdown:
 
 - `visual-explainer://skill/SKILL.md`
 - `visual-explainer://references/*.md`
