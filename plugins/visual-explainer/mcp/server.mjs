@@ -59,21 +59,8 @@ const renderOutputSchema = z.object({
 });
 
 const promptArgsSchema = z.object({
-  request: z.string().optional().describe("User-supplied prompt arguments. This replaces $@ in the bundled command template."),
+  request: z.string().optional().describe("User-supplied arguments for the workflow."),
 }).strict();
-
-const promptFiles = [
-  "compare.md",
-  "diff-review.md",
-  "fact-check.md",
-  "generate-slides.md",
-  "generate-video.md",
-  "generate-visual-plan.md",
-  "generate-web-diagram.md",
-  "plan-review.md",
-  "project-recap.md",
-  "state-machine.md",
-];
 
 const resourceFiles = [
   { name: "skill", uri: "visual-explainer://skill/SKILL.md", path: "SKILL.md", title: "Visual Explainer Skill", mimeType: "text/markdown" },
@@ -88,19 +75,18 @@ function readSkillFile(relativePath) {
   return readFileSync(join(skillDir, relativePath), "utf8");
 }
 
-function parsePromptFile(relativePath) {
-  const text = readSkillFile(relativePath);
-  const match = text.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
-  if (!match) {
-    const name = relativePath.split("/").pop()?.replace(/\.md$/, "") ?? relativePath;
-    return { name, description: `Visual Explainer prompt from ${relativePath}.`, body: text };
-  }
+function parsePromptFile(name) {
+  const path = `skills/${name}/SKILL.md`;
+  const source = readSkillFile(path);
+  const match = source.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/);
+  const description = match?.[1].match(/^description: (.+)$/m)?.[1];
+  if (!description) throw new Error(`${path} must declare a description`);
 
-  const frontmatter = match[1];
-  const body = match[2];
-  const name = frontmatter.match(/^name:\s*(.+)$/m)?.[1]?.trim() ?? relativePath.split("/").pop()?.replace(/\.md$/, "") ?? relativePath;
-  const description = frontmatter.match(/^description:\s*(.+)$/m)?.[1]?.trim() ?? `Visual Explainer prompt from ${relativePath}.`;
-  return { name, description, body };
+  const body = match[2]
+    .replace("../../SKILL.md", "visual-explainer://skill/SKILL.md")
+    .replace(/`references\/([a-z0-9-]+\.md)`/g, "`visual-explainer://references/$1`")
+    .replaceAll("$ARGUMENTS", "$@");
+  return { name, description, body, frontmatter: match[1] };
 }
 
 function outputFilename(input) {
@@ -327,7 +313,7 @@ async function writeRenderedHtml(filenameInput, htmlInput, open, viewer, planRoo
   return { message, output: compact({ path: outputPath, viewer, ...openResult, source, report }), images };
 }
 
-function registerResources(server) {
+function registerResources(server, prompts) {
   for (const resource of resourceFiles) {
     server.registerResource(resource.name, resource.uri, {
       title: resource.title,
@@ -338,22 +324,23 @@ function registerResources(server) {
     }));
   }
 
-  for (const file of promptFiles) {
-    const relativePath = `commands/${file}`;
-    const prompt = parsePromptFile(relativePath);
-    server.registerResource(`command-${prompt.name}`, `visual-explainer://commands/${file}`, {
+  for (const prompt of prompts) {
+    server.registerResource(`command-${prompt.name}`, `visual-explainer://commands/${prompt.name}.md`, {
       title: `/${prompt.name}`,
       description: prompt.description,
       mimeType: "text/markdown",
     }, async (uri) => ({
-      contents: [{ uri: uri.href, mimeType: "text/markdown", text: readSkillFile(relativePath) }],
+      contents: [{
+        uri: uri.href,
+        mimeType: "text/markdown",
+        text: `---\n${prompt.frontmatter}\n---\n${prompt.body}`,
+      }],
     }));
   }
 }
 
-function registerPrompts(server) {
-  for (const file of promptFiles) {
-    const prompt = parsePromptFile(`commands/${file}`);
+function registerPrompts(server, prompts) {
+  for (const prompt of prompts) {
     server.registerPrompt(prompt.name, {
       title: `/${prompt.name}`,
       description: prompt.description,
@@ -363,7 +350,7 @@ function registerPrompts(server) {
         role: "user",
         content: {
           type: "text",
-          text: prompt.body.replaceAll("$@", request ?? "").trim(),
+          text: prompt.body.replaceAll("$@", () => request ?? "").trim(),
         },
       }],
     }));
@@ -406,9 +393,14 @@ function registerTools(server) {
 }
 
 export function createServer() {
+  const prompts = readdirSync(join(skillDir, "skills"), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort()
+    .map(parsePromptFile);
   const server = new McpServer({ name: "visual-explainer", version: packageJson.version });
-  registerResources(server);
-  registerPrompts(server);
+  registerResources(server, prompts);
+  registerPrompts(server, prompts);
   registerTools(server);
   return server;
 }
