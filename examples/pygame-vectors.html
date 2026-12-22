@@ -1,0 +1,2488 @@
+<!DOCTYPE html>
+<html lang="en" data-register="blueprint">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Build Drift: a six-checkpoint Pygame mission</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230d1520'/%3E%3Cpath d='M16 40L36 28L16 18L22 29Z' fill='none' stroke='%23e8f1fa' stroke-width='3.5' stroke-linejoin='round'/%3E%3Cpath d='M36 28L52 18' stroke='%234da3ff' stroke-width='4' stroke-linecap='round'/%3E%3Cpath d='M43 17L53 17L49 26' fill='none' stroke='%234da3ff' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../plugins/visual-explainer/kit/kit.css" data-ve-kit>
+<style>
+  :root {
+    --vec-vel: #0284c7;
+    --vec-thrust: #c2410c;
+    --vec-beacon: #15803d;
+    --vec-rock: #be123c;
+    --btn-primary-bg: #0369a1;
+    --btn-primary-hover: #075985;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --vec-vel: #38bdf8;
+      --vec-thrust: #fb923c;
+      --vec-beacon: #4ade80;
+      --vec-rock: #fb7185;
+      --btn-primary-bg: #0284c7;
+      --btn-primary-hover: #0369a1;
+    }
+  }
+  body > main {
+    padding-top: var(--s-3);
+  }
+  .hero-block {
+    margin: 0;
+    padding: 0;
+  }
+  .hero-block > header {
+    padding: 0;
+    margin: 0 0 var(--s-4);
+    border: none;
+  }
+  .hero-block > header .eyebrow {
+    margin: 0 0 var(--s-1);
+  }
+  .hero-block > header h1 {
+    font-size: clamp(1.75rem, 3vw, 2.35rem);
+    line-height: 1.12;
+    margin: 0 0 var(--s-2);
+    max-width: none;
+  }
+  .hero-block > header .lead {
+    margin: 0 0 var(--s-3);
+    font-size: var(--t-body);
+  }
+  .hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-2);
+  }
+  .action-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 40px;
+    padding: 0 var(--s-4);
+    border-radius: var(--r-1);
+    border: 1px solid var(--border-bright);
+    background: var(--surface);
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: var(--t-small);
+    font-weight: 500;
+    text-decoration: none;
+    transition: background var(--fast) var(--ease), border-color var(--fast) var(--ease);
+  }
+  .action-link:hover {
+    border-color: var(--vec-vel);
+  }
+  .action-link:focus-visible {
+    outline: 2px solid var(--vec-vel);
+    outline-offset: 2px;
+  }
+  .action-link.is-primary {
+    background: var(--btn-primary-bg);
+    border-color: var(--btn-primary-bg);
+    color: #ffffff;
+    font-weight: 600;
+  }
+  .action-link.is-primary:hover {
+    background: var(--btn-primary-hover);
+    border-color: var(--btn-primary-hover);
+  }
+  .hero-block > #checkpoints {
+    margin: 0;
+    padding: 0;
+  }
+  .hero-block > #checkpoints h2 {
+    margin-top: var(--s-1);
+    margin-bottom: var(--s-2);
+  }
+  .target-meta {
+    margin: 0 0 var(--s-3);
+    font-size: var(--t-small);
+    color: var(--text-dim);
+    max-width: 72ch;
+  }
+  #fig-drift {
+    margin-top: 0;
+  }
+  .guide-block + .guide-block {
+    margin-top: var(--s-7);
+  }
+  .guide-block h3 {
+    margin: var(--s-1) 0 var(--s-2);
+    font-size: var(--t-h2, 1.35rem);
+    color: var(--text);
+  }
+  .drift-stage {
+    padding: 0;
+    overflow: hidden;
+  }
+  #drift-canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 960 / 340;
+    background: #0b1424;
+    cursor: crosshair;
+    touch-action: none;
+  }
+  .canvas-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-2) var(--s-4);
+    padding: 7px var(--s-3);
+    border-top: 1px solid var(--border);
+    background: var(--bg);
+    font-family: var(--font-mono);
+    font-size: var(--t-label);
+    color: var(--text);
+  }
+  .leg-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    white-space: nowrap;
+  }
+  .sw-line {
+    display: inline-block;
+    width: 18px;
+    height: 0;
+    border-top: 3px solid var(--vec-vel);
+  }
+  .sw-dash {
+    display: inline-block;
+    width: 18px;
+    height: 0;
+    border-top: 3px dashed var(--vec-thrust);
+  }
+  .sw-diamond {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    background: var(--vec-beacon);
+    transform: rotate(45deg);
+  }
+  .sw-rock {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--vec-rock);
+  }
+  .telemetry-strip {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+  .tel-cell {
+    padding: var(--s-1) var(--s-3);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+  .tel-cell:last-child {
+    border-right: none;
+  }
+  .tel-k {
+    font-size: var(--t-label);
+    color: var(--text-dim);
+    text-transform: uppercase;
+    letter-spacing: .06em;
+  }
+  .tel-v {
+    font-size: var(--t-small);
+    color: var(--text);
+    font-weight: 600;
+  }
+  .tel-v.is-speed {
+    color: var(--vec-vel);
+  }
+  .tel-v.is-ok {
+    color: var(--vec-beacon);
+  }
+  .ctrl-mount {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s-2);
+    padding: var(--s-2) var(--s-3);
+    border-top: 1px solid var(--border);
+    background: var(--bg);
+  }
+  .ctrl-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-2);
+  }
+  .ctrl-btn {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    border: 1px solid var(--border-bright);
+    background: var(--surface);
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: var(--t-small);
+    font-weight: 500;
+    padding: 0 var(--s-3);
+    border-radius: var(--r-1);
+    cursor: pointer;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    transition: background var(--fast) var(--ease), border-color var(--fast) var(--ease), transform var(--fast) var(--ease);
+  }
+  .ctrl-btn:hover {
+    border-color: var(--vec-vel);
+  }
+  .ctrl-btn:focus-visible {
+    outline: 2px solid var(--vec-vel);
+    outline-offset: 2px;
+  }
+  .ctrl-btn.is-active,
+  .ctrl-btn[aria-pressed="true"] {
+    background: var(--accent-dim);
+    border-color: var(--accent);
+    color: var(--text);
+  }
+  .ctrl-btn.is-secondary[aria-pressed="true"] {
+    background: var(--surface);
+    border-color: var(--border-bright);
+    color: var(--text);
+  }
+  .ctrl-btn.is-primary {
+    background: var(--btn-primary-bg);
+    border-color: var(--btn-primary-bg);
+    color: #ffffff;
+    font-weight: 600;
+    min-width: 156px;
+  }
+  .ctrl-btn.is-primary:hover,
+  .ctrl-btn.is-primary.is-active {
+    background: var(--btn-primary-hover);
+    border-color: var(--btn-primary-hover);
+    color: #ffffff;
+  }
+  .mission-progress {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-3);
+    padding: var(--s-3) var(--s-4);
+    margin: var(--s-3) 0 var(--s-4);
+    border: 1px solid var(--border-bright);
+    border-radius: var(--r-2);
+    background: var(--surface);
+  }
+  .prog-label {
+    font-family: var(--font-mono);
+    font-size: var(--t-small);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+    white-space: nowrap;
+  }
+  .prog-label.is-done {
+    color: var(--vec-beacon);
+  }
+  .prog-track {
+    flex: 1 1 220px;
+    height: 12px;
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--border-bright) 32%, var(--bg));
+    border: 1px solid var(--border-bright);
+    overflow: hidden;
+  }
+  .prog-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: 5px;
+    background: var(--vec-vel);
+    transition: width var(--med) var(--ease), background var(--med) var(--ease);
+  }
+  .prog-fill.is-done {
+    background: var(--vec-beacon);
+  }
+  .prog-reset {
+    min-height: 36px;
+    font-size: var(--t-label);
+  }
+  .cp-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--s-4);
+    margin-top: 0;
+  }
+  .cp-card {
+    border: 1px solid var(--border-bright);
+    border-radius: var(--r-2);
+    background: var(--surface);
+    padding: var(--s-4);
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr);
+    column-gap: var(--s-3);
+    row-gap: var(--s-2);
+    align-content: start;
+    scroll-margin-top: 64px;
+    transition: border-color var(--fast) var(--ease);
+  }
+  .cp-card.is-done {
+    border-color: var(--vec-beacon);
+  }
+  .cp-check {
+    grid-column: 1;
+    grid-row: 1;
+    width: 20px;
+    height: 20px;
+    margin: 2px 0 0;
+    accent-color: var(--vec-beacon);
+    cursor: pointer;
+    align-self: start;
+  }
+  .cp-head {
+    grid-column: 2;
+    grid-row: 1;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--s-3);
+  }
+  .cp-title-wrap {
+    cursor: pointer;
+    flex: 1 1 auto;
+  }
+  .cp-num {
+    display: block;
+    font-family: var(--font-mono);
+    font-size: var(--t-label);
+    color: var(--text-dim);
+    text-transform: uppercase;
+    letter-spacing: .06em;
+  }
+  .cp-title {
+    display: block;
+    font-size: var(--t-body);
+    font-weight: 600;
+    color: var(--text);
+    line-height: 1.25;
+  }
+  .cp-card.is-done .cp-title {
+    color: var(--vec-beacon);
+  }
+  .cp-state {
+    font-family: var(--font-mono);
+    font-size: var(--t-label);
+    color: var(--text-dim);
+    white-space: nowrap;
+    padding-top: 2px;
+  }
+  .cp-card.is-done .cp-state {
+    color: var(--vec-beacon);
+    font-weight: 600;
+  }
+  .cp-goal {
+    grid-column: 2;
+    margin: 0;
+    font-size: var(--t-small);
+    color: var(--text);
+  }
+  .cp-done {
+    grid-column: 2;
+    margin: 0;
+    font-size: var(--t-small);
+    color: var(--text-dim);
+  }
+  .cp-done strong {
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: var(--t-label);
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    margin-right: 4px;
+  }
+  .cp-hint {
+    grid-column: 2;
+    margin-top: var(--s-1);
+    padding-top: var(--s-2);
+    border-top: 1px dashed var(--border);
+    font-size: var(--t-small);
+  }
+  .cp-hint summary {
+    cursor: pointer;
+    font-family: var(--font-mono);
+    font-size: var(--t-label);
+    color: var(--vec-vel);
+    user-select: none;
+  }
+  .cp-hint-body {
+    margin-top: var(--s-2);
+    color: var(--text-dim);
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-2);
+  }
+  .cp-hint-body p {
+    margin: 0;
+    font-size: var(--t-small);
+  }
+  .cp-hint-body pre {
+    margin: 0;
+    padding: var(--s-2) var(--s-3);
+    border: 1px solid var(--border);
+    border-radius: var(--r-1);
+    background: var(--bg);
+    font-size: var(--t-label);
+    overflow-x: auto;
+    line-height: 1.5;
+  }
+  .slider-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-4);
+    width: 100%;
+  }
+  .slider-field {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    flex: 1 1 220px;
+    font-family: var(--font-mono);
+    font-size: var(--t-small);
+    color: var(--text);
+  }
+  .slider-field label {
+    white-space: nowrap;
+    color: var(--text-dim);
+  }
+  .slider-field output {
+    min-width: 72px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    color: var(--text);
+  }
+  .slider-field input[type="range"] {
+    flex: 1 1 auto;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+  .formula-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--s-2) var(--s-4);
+    padding: var(--s-3) var(--s-4);
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+    font-family: var(--font-mono);
+    font-size: var(--t-small);
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+  }
+  .formula-strip .f-note {
+    font-family: var(--font-sans);
+    color: var(--text-dim);
+    font-size: var(--t-small);
+  }
+  .formula-strip .f-accent {
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .formula-strip .f-ok {
+    color: var(--ok);
+    font-weight: 600;
+  }
+  .formula-strip .f-warn {
+    color: var(--warn);
+    font-weight: 600;
+  }
+  .ve-svg .grid-ln {
+    stroke: var(--border);
+    stroke-width: 1;
+  }
+  .ve-svg .axis-ln {
+    stroke: var(--border-bright);
+    stroke-width: 1.5;
+  }
+  .ve-svg .axis-t {
+    fill: var(--text-dim);
+    font: 500 13px var(--font-mono);
+  }
+  .ve-svg .note-t {
+    fill: var(--text-dim);
+    font: 500 13px var(--font-sans);
+  }
+  .ve-svg .val-t {
+    fill: var(--text);
+    font: 600 14px var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+  .ve-svg .val-accent {
+    fill: var(--accent);
+    font: 600 14px var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+  .ve-svg .val-ok {
+    fill: var(--ok);
+    font: 600 14px var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+  .ve-svg .val-warn {
+    fill: var(--warn);
+    font: 600 14px var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+  .ve-svg .leg-x {
+    stroke: var(--text-dim);
+    stroke-width: 1.75;
+    stroke-dasharray: 5 4;
+    fill: none;
+  }
+  .ve-svg .leg-y {
+    stroke: var(--ok);
+    stroke-width: 1.75;
+    stroke-dasharray: 5 4;
+    fill: none;
+  }
+  .ve-svg .leg-norm {
+    stroke: var(--warn);
+    stroke-width: 2;
+    stroke-dasharray: 5 4;
+    fill: none;
+  }
+  .ve-svg .vec-main {
+    stroke: var(--accent);
+    stroke-width: 2.75;
+    fill: none;
+    marker-end: url(#ve-ah);
+  }
+  .ve-svg .vec-old {
+    stroke: var(--text-dim);
+    stroke-width: 2;
+    fill: none;
+    marker-end: url(#ve-ah);
+  }
+  .ve-svg .vec-thrust {
+    stroke: var(--warn);
+    stroke-width: 2.25;
+    fill: none;
+    marker-end: url(#ve-ah);
+  }
+  .ve-svg .vec-in {
+    stroke: var(--text-dim);
+    stroke-width: 2.25;
+    fill: none;
+    marker-end: url(#ve-ah);
+  }
+  .ve-svg .vec-out {
+    stroke: var(--accent);
+    stroke-width: 3;
+    fill: none;
+    marker-end: url(#ve-ah);
+  }
+  .ve-svg .guide-ln {
+    stroke: var(--border-bright);
+    stroke-width: 1.25;
+    stroke-dasharray: 3 4;
+    fill: none;
+  }
+  .ve-svg .arc-ln {
+    stroke: var(--accent);
+    stroke-width: 1.5;
+    fill: none;
+  }
+  .ve-svg .right-mark {
+    stroke: var(--border-bright);
+    stroke-width: 1.25;
+    fill: none;
+  }
+  .ve-svg .ship-glyph {
+    fill: var(--surface);
+    stroke: var(--text);
+    stroke-width: 2;
+    stroke-linejoin: round;
+  }
+  .ve-svg .joint-dot {
+    fill: var(--surface);
+    stroke: var(--warn);
+    stroke-width: 2;
+  }
+  .ve-svg .hit-dot {
+    fill: var(--accent);
+    stroke: var(--bg);
+    stroke-width: 2;
+  }
+  .ve-svg .wall-hatch {
+    fill: url(#vec-hatch);
+    stroke: none;
+  }
+  .ve-svg .wall-face {
+    stroke: var(--text);
+    stroke-width: 2.5;
+  }
+  .ve-svg .callout-box {
+    fill: var(--surface);
+    stroke: var(--border-bright);
+    stroke-width: 1;
+    stroke-dasharray: 4 3;
+  }
+  .ve-svg .halo {
+    paint-order: stroke;
+    stroke: var(--bg);
+    stroke-width: 4px;
+    stroke-linejoin: round;
+  }
+  .code-shell {
+    border: 1px solid var(--border-bright);
+    border-radius: var(--r-2);
+    background: var(--surface);
+    overflow: hidden;
+  }
+  .code-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s-2);
+    padding: var(--s-2) var(--s-4);
+    border-bottom: 1px solid var(--border);
+    background: var(--bg);
+    font-family: var(--font-mono);
+    font-size: var(--t-label);
+    color: var(--text-dim);
+  }
+  .code-shell pre {
+    margin: 0;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    padding: var(--s-4);
+    overflow-x: auto;
+    font-size: var(--t-small);
+    line-height: 1.55;
+  }
+  .steps-run {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--r-2);
+    list-style: none;
+    padding: 0;
+    margin: var(--s-4) 0;
+    max-width: none;
+    background: var(--surface);
+  }
+  .steps-run li {
+    padding: var(--s-3) var(--s-4);
+    border-right: 1px solid var(--border);
+  }
+  .steps-run li:last-child {
+    border-right: none;
+  }
+  .step-tag {
+    display: block;
+    font-family: var(--font-mono);
+    font-size: var(--t-label);
+    color: var(--vec-vel);
+    margin-bottom: var(--s-1);
+    text-transform: uppercase;
+    letter-spacing: .06em;
+  }
+  .steps-run code {
+    overflow-wrap: anywhere;
+  }
+  .loop-strip {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--s-2);
+    padding: var(--s-3) var(--s-4);
+    margin: 0 0 var(--s-4);
+    border: 1px dashed var(--border-bright);
+    border-radius: var(--r-2);
+    background: var(--surface);
+  }
+  .loop-stage {
+    min-width: 0;
+  }
+  .loop-stage strong {
+    display: block;
+    font-family: var(--font-mono);
+    font-size: var(--t-small);
+    color: var(--text);
+  }
+  .loop-stage span {
+    display: block;
+    font-size: var(--t-label);
+    color: var(--text-dim);
+  }
+  .loop-arrow {
+    font-family: var(--font-mono);
+    font-size: var(--t-body);
+    color: var(--vec-vel);
+    padding: 0 var(--s-1);
+  }
+  .loop-rate {
+    font-family: var(--font-mono);
+    font-size: var(--t-label);
+    color: var(--text-dim);
+    border-left: 1px solid var(--border);
+    padding-left: var(--s-3);
+    white-space: nowrap;
+  }
+  .signoff-list {
+    margin: var(--s-3) 0 var(--s-5);
+    padding: 0;
+    list-style: none;
+    max-width: none;
+    border-top: 1px solid var(--border);
+  }
+  .signoff-list li {
+    display: grid;
+    grid-template-columns: minmax(170px, 28%) 1fr;
+    gap: var(--s-4);
+    padding: var(--s-3) 0;
+    border-bottom: 1px solid var(--border);
+    align-items: baseline;
+  }
+  .signoff-k {
+    font-family: var(--font-mono);
+    font-size: var(--t-small);
+    font-weight: 600;
+    color: var(--text);
+  }
+  .signoff-v {
+    font-size: var(--t-small);
+    color: var(--text-dim);
+    max-width: 65ch;
+  }
+  .goal-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border: 1px solid var(--border);
+    border-radius: var(--r-2);
+    background: var(--surface);
+    margin-top: var(--s-3);
+  }
+  .goal-item {
+    padding: var(--s-4);
+    border-right: 1px solid var(--border);
+  }
+  .goal-item:last-child {
+    border-right: none;
+  }
+  .goal-item h4 {
+    margin: 0 0 var(--s-2);
+    font-size: var(--t-body);
+    color: var(--text);
+  }
+  .goal-item p {
+    margin: 0;
+    font-size: var(--t-small);
+    color: var(--text-dim);
+    max-width: 40ch;
+  }
+  .fix-list {
+    margin-top: var(--s-3);
+    border-top: 1px solid var(--border);
+  }
+  .fix-row {
+    display: grid;
+    grid-template-columns: minmax(200px, 34%) 1fr;
+    gap: var(--s-4);
+    padding: var(--s-3) 0;
+    border-bottom: 1px solid var(--border);
+    align-items: baseline;
+  }
+  .fix-symptom {
+    font-family: var(--font-mono);
+    font-size: var(--t-small);
+    color: var(--text);
+    overflow-wrap: anywhere;
+  }
+  .fix-answer {
+    font-size: var(--t-small);
+    color: var(--text-dim);
+    max-width: 65ch;
+  }
+  .fix-answer code {
+    color: var(--text);
+    overflow-wrap: anywhere;
+  }
+  .sec-sub {
+    margin-top: var(--s-6);
+    margin-bottom: var(--s-2);
+    font-size: var(--t-body);
+    color: var(--text);
+  }
+  @media (max-width: 760px) {
+    .telemetry-strip {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .tel-cell:nth-child(2) {
+      border-right: none;
+    }
+    .tel-cell:nth-child(1),
+    .tel-cell:nth-child(2) {
+      border-bottom: 1px solid var(--border);
+    }
+    .cp-grid,
+    .steps-run,
+    .goal-grid {
+      grid-template-columns: 1fr;
+    }
+    .loop-strip {
+      grid-template-columns: 1fr;
+      gap: var(--s-2);
+    }
+    .loop-arrow {
+      display: none;
+    }
+    .loop-rate {
+      border-left: none;
+      border-top: 1px solid var(--border);
+      padding-left: 0;
+      padding-top: var(--s-2);
+    }
+    .steps-run li,
+    .goal-item {
+      border-right: none;
+      border-bottom: 1px solid var(--border);
+    }
+    .steps-run li:last-child,
+    .goal-item:last-child {
+      border-bottom: none;
+    }
+    .signoff-list li,
+    .fix-row {
+      grid-template-columns: 1fr;
+      gap: var(--s-1);
+    }
+  }
+  @media print {
+    .ctrl-mount,
+    .prog-reset {
+      display: none !important;
+    }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="ve-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker>
+    <linearGradient id="ve-node" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--node-top)"/><stop offset="1" style="stop-color:var(--surface)"/></linearGradient>
+    <pattern id="ve-w-on" width="10" height="10" patternUnits="userSpaceOnUse"><rect x="1" y="1" width="8" height="8" rx="1.5" style="fill:var(--accent)"/></pattern>
+    <pattern id="ve-w-off" width="10" height="10" patternUnits="userSpaceOnUse"><rect x="1.5" y="1.5" width="7" height="7" rx="1.5" style="fill:none;stroke:var(--text-dim)"/></pattern>
+    <pattern id="vec-hatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="10" style="stroke:var(--border-bright);stroke-width:1.5"/></pattern>
+  </defs>
+</svg>
+
+<nav class="ve-toc" aria-label="Sections">
+  <div>
+    <a href="#checkpoints">Checkpoints</a>
+    <a href="#starter">Starter</a>
+    <a href="#target">Target</a>
+    <a href="#guide">Field guide</a>
+    <a href="#finish">Finish</a>
+    <a href="#formulas">Formulas</a>
+  </div>
+  <span class="pos"></span>
+</nav>
+
+<main>
+  <div class="hero-block">
+    <header>
+      <p class="eyebrow">Pygame mission · 6 checkpoints</p>
+      <h1>Build Drift: a six-checkpoint Pygame mission</h1>
+      <p class="lead">Build Drift, a tiny spaceship game, one checkpoint at a time. Check off each checkpoint when it works.</p>
+      <div class="hero-actions">
+        <a class="action-link is-primary" href="#cp-1">Start at Checkpoint 1</a>
+        <a class="action-link" href="#target">Play the target</a>
+      </div>
+    </header>
+
+    <section id="checkpoints">
+      <h2>Your six checkpoints</h2>
+
+      <div class="mission-progress" id="mission-progress">
+        <span class="prog-label" id="prog-count">0 / 6 complete</span>
+        <div class="prog-track" role="progressbar" aria-label="Mission checkpoints completed" aria-valuemin="0" aria-valuemax="6" aria-valuenow="0" id="prog-bar">
+          <div class="prog-fill" id="prog-fill"></div>
+        </div>
+        <button type="button" class="ctrl-btn prog-reset" id="prog-reset">Reset progress</button>
+      </div>
+
+      <div class="cp-grid">
+        <article class="cp-card" id="cp-1" data-cp="1">
+          <input class="cp-check" type="checkbox" id="chk-1" data-cp="1">
+          <div class="cp-head">
+            <label class="cp-title-wrap" for="chk-1"><span class="cp-num">Checkpoint 1</span><span class="cp-title">Open a window that stays open</span></label>
+            <span class="cp-state" data-state>To do</span>
+          </div>
+          <p class="cp-goal">Create an <code>800×500</code> Pygame window with a dark space background running at 60 FPS.</p>
+          <p class="cp-done"><strong>Done when:</strong> Running <code>python drift.py</code> opens a dark window titled "Drift", stays responsive, and closes cleanly when you click X.</p>
+          <details class="cp-hint">
+            <summary>Need a hint?</summary>
+            <div class="cp-hint-body">
+              <p>Start from the <a href="#starter">minimal starter skeleton</a> below. Inside the loop, compute <code>dt</code> in seconds and paint the screen every frame:</p>
+              <pre><code>dt = min(clock.tick(60) / 1000, 0.05)
+screen.fill((11, 20, 36))
+pygame.display.flip()</code></pre>
+            </div>
+          </details>
+        </article>
+
+        <article class="cp-card" id="cp-2" data-cp="2">
+          <input class="cp-check" type="checkbox" id="chk-2" data-cp="2">
+          <div class="cp-head">
+            <label class="cp-title-wrap" for="chk-2"><span class="cp-num">Checkpoint 2</span><span class="cp-title">Put a ship on the screen</span></label>
+            <span class="cp-state" data-state>To do</span>
+          </div>
+          <p class="cp-goal">Draw a triangle ship at <code>pos</code> pointing along <code>angle</code>.</p>
+          <p class="cp-done"><strong>Done when:</strong> A crisp triangle sits on screen, and changing the starting <code>angle</code> in your code rotates which way the nose points.</p>
+          <details class="cp-hint">
+            <summary>Need a hint?</summary>
+            <div class="cp-hint-body">
+              <p>Build a forward unit vector from <code>angle</code> and a sideways vector perpendicular to it, then place the three corners around <code>pos</code>:</p>
+              <pre><code>rad = math.radians(angle)
+nose = pygame.Vector2(math.cos(rad), math.sin(rad))
+side = pygame.Vector2(-nose.y, nose.x)
+pts = [pos + nose * 18, pos - nose * 12 + side * 11, pos - nose * 12 - side * 11]</code></pre>
+            </div>
+          </details>
+        </article>
+
+        <article class="cp-card" id="cp-3" data-cp="3">
+          <input class="cp-check" type="checkbox" id="chk-3" data-cp="3">
+          <div class="cp-head">
+            <label class="cp-title-wrap" for="chk-3"><span class="cp-num">Checkpoint 3</span><span class="cp-title">Make it drift</span></label>
+            <span class="cp-state" data-state>To do</span>
+          </div>
+          <p class="cp-goal">Add a <code>pygame.Vector2</code> velocity and move the ship with <code>pos += vel * dt</code> each frame, with zero friction.</p>
+          <p class="cp-done"><strong>Done when:</strong> Setting <code>vel = Vector2(70, 20)</code> (pixels per second) makes the ship glide smoothly in a straight line at constant speed without slowing down.</p>
+          <details class="cp-hint">
+            <summary>Need a hint?</summary>
+            <div class="cp-hint-body">
+              <p>Store <code>pos</code> and <code>vel</code> before the loop, then add <code>vel * dt</code> every frame. Explore <a href="#fig-vector-lab">Fig. 2</a> to see how <code>(vx, vy)</code> sets speed and direction.</p>
+              <pre><code>pos = pygame.Vector2(150, 250)
+vel = pygame.Vector2(70, 20)
+# each frame:
+pos += vel * dt</code></pre>
+            </div>
+          </details>
+        </article>
+
+        <article class="cp-card" id="cp-4" data-cp="4">
+          <input class="cp-check" type="checkbox" id="chk-4" data-cp="4">
+          <div class="cp-head">
+            <label class="cp-title-wrap" for="chk-4"><span class="cp-num">Checkpoint 4</span><span class="cp-title">Turn and thrust</span></label>
+            <span class="cp-state" data-state>To do</span>
+          </div>
+          <p class="cp-goal">Rotate with Left/Right keys and add a <code>cos</code>/<code>sin</code> thrust vector while Up is held.</p>
+          <p class="cp-done"><strong>Done when:</strong> Left/Right spin the nose, holding Up curves or accelerates your path, and releasing Up keeps the ship drifting.</p>
+          <details class="cp-hint">
+            <summary>Need a hint?</summary>
+            <div class="cp-hint-body">
+              <p>Add thrust to velocity instead of replacing velocity. Test tip-to-tail addition in <a href="#fig-addition">Fig. 3</a>.</p>
+              <pre><code>keys = pygame.key.get_pressed()
+if keys[pygame.K_LEFT]:  angle -= 200 * dt
+if keys[pygame.K_RIGHT]: angle += 200 * dt
+if keys[pygame.K_UP]:
+    vel += pygame.Vector2(math.cos(rad), math.sin(rad)) * 260 * dt</code></pre>
+            </div>
+          </details>
+        </article>
+
+        <article class="cp-card" id="cp-5" data-cp="5">
+          <input class="cp-check" type="checkbox" id="chk-5" data-cp="5">
+          <div class="cp-head">
+            <label class="cp-title-wrap" for="chk-5"><span class="cp-num">Checkpoint 5</span><span class="cp-title">Bounce off the walls</span></label>
+            <span class="cp-state" data-state>To do</span>
+          </div>
+          <p class="cp-goal">Flip only the normal velocity component at each screen edge and clamp position inside the wall.</p>
+          <p class="cp-done"><strong>Done when:</strong> Side walls flip only <code>vel.x</code>, top/bottom flip only <code>vel.y</code>, and the ship never gets trapped vibrating on an edge.</p>
+          <details class="cp-hint">
+            <summary>Need a hint?</summary>
+            <div class="cp-hint-body">
+              <p>Check left/right and top/bottom separately, and clamp position back inside <code>[r, W - r]</code> in the same check. See <a href="#fig-bounce">Fig. 4</a> for why only one component flips.</p>
+              <pre><code>if pos.x &lt; r or pos.x &gt; W - r:
+    pos.x = max(r, min(W - r, pos.x))
+    vel.x = -vel.x
+# repeat the same check for pos.y, H, and vel.y</code></pre>
+            </div>
+          </details>
+        </article>
+
+        <article class="cp-card" id="cp-6" data-cp="6">
+          <input class="cp-check" type="checkbox" id="chk-6" data-cp="6">
+          <div class="cp-head">
+            <label class="cp-title-wrap" for="chk-6"><span class="cp-num">Checkpoint 6</span><span class="cp-title">Beacons, asteroid, states, and R reset</span></label>
+            <span class="cp-state" data-state>To do</span>
+          </div>
+          <p class="cp-goal">Add three collectible beacons, one moving bouncing asteroid, win/hit states, and <code>R</code> to restart.</p>
+          <p class="cp-done"><strong>Done when:</strong> Grabbing all 3 beacons triggers a win message, touching the asteroid triggers a hit message, and pressing <code>R</code> starts a fresh run.</p>
+          <details class="cp-hint">
+            <summary>Need a hint?</summary>
+            <div class="cp-hint-body">
+              <p>Keep a list of 3 beacon positions and check circle overlap using <code>distance_to</code>. Reuse your bounce helper on the asteroid, and put starting values inside a <code>reset()</code> function.</p>
+              <pre><code>beacons = [b for b in beacons if pos.distance_to(b) &gt; ship_r + beacon_r]
+if not beacons:
+    state = "win"
+elif pos.distance_to(rock_pos) &lt; ship_r + rock_r:
+    state = "hit"</code></pre>
+            </div>
+          </details>
+        </article>
+      </div>
+    </section>
+  </div>
+
+  <section id="starter">
+    <p class="ve-label caps">Starting point</p>
+    <h2>Start from an empty window loop</h2>
+    <p>This 25-line skeleton opens the window and keeps a 60 FPS loop alive, with zero game logic inside. Type it into <code>drift.py</code>, run it once for Checkpoint 1, then build Checkpoints 2 through 6 yourself.</p>
+
+    <ol class="steps-run">
+      <li><span class="step-tag">Step 1 · Install</span>Run <code>pip install pygame</code> once in your terminal.</li>
+      <li><span class="step-tag">Step 2 · Create</span>Save this starter skeleton in a new file named <code>drift.py</code>.</li>
+      <li><span class="step-tag">Step 3 · Run</span>Run <code>python drift.py</code> after every checkpoint to test your work.</li>
+    </ol>
+
+    <div class="loop-strip" role="region" aria-label="Game loop structure">
+      <div class="loop-stage"><strong>1 · Read keys</strong><span>Left, Right, Up, R</span></div>
+      <span class="loop-arrow" aria-hidden="true">→</span>
+      <div class="loop-stage"><strong>2 · Update numbers</strong><span>thrust → vel → pos &amp; bounce</span></div>
+      <span class="loop-arrow" aria-hidden="true">→</span>
+      <div class="loop-stage"><strong>3 · Draw</strong><span>clear, draw shapes, flip</span></div>
+      <span class="loop-rate">repeats 60× / s</span>
+    </div>
+
+    <div class="code-shell">
+      <div class="code-bar">
+        <span>drift.py · minimal starter skeleton (window + clock + event loop only)</span>
+      </div>
+      <pre><code id="starter-code">import math
+import pygame
+
+W, H = 800, 500
+pygame.init()
+screen = pygame.display.set_mode((W, H))
+pygame.display.set_caption("Drift")
+clock = pygame.time.Clock()
+
+# Your ship, velocity, beacons, and asteroid variables go here
+
+running = True
+while running:
+    dt = min(clock.tick(60) / 1000, 0.05)
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT:
+            running = False
+
+    # 1. Read keys
+    # 2. Update numbers
+    # 3. Draw frame
+    screen.fill((11, 20, 36))
+    pygame.display.flip()
+
+pygame.quit()</code></pre>
+    </div>
+  </section>
+
+  <section id="target">
+    <p class="ve-label caps">See the target build</p>
+    <h2>Play it, then build it yourself</h2>
+    <p class="target-meta">Collect 3 beacons. Avoid the asteroid. Turn rotates the nose. Hold Thrust to push forward. Keys: ← → ↑ or A D W.</p>
+    <figure id="fig-drift">
+      <div class="frame drift-stage">
+        <canvas id="drift-canvas" width="960" height="340" role="img" aria-label="Playable target build of Drift. A geometric spaceship drifts without friction across a dark space starfield with three numbered green diamond beacons and one moving coral asteroid. Live cyan velocity and orange thrust arrows extend from the ship."></canvas>
+        <div class="canvas-legend" aria-label="Playfield legend">
+          <span class="leg-item"><span class="sw-line" aria-hidden="true"></span>v (velocity)</span>
+          <span class="leg-item"><span class="sw-dash" aria-hidden="true"></span>thrust (dashed preview, solid when firing)</span>
+          <span class="leg-item"><span class="sw-diamond" aria-hidden="true"></span>beacons (collect 3)</span>
+          <span class="leg-item"><span class="sw-rock" aria-hidden="true"></span>asteroid (avoid)</span>
+        </div>
+        <div class="telemetry-strip" aria-live="polite">
+          <div class="tel-cell"><span class="tel-k">Beacons</span><span class="tel-v is-ok" id="t-beacons">0 / 3</span></div>
+          <div class="tel-cell"><span class="tel-k">Speed |v|</span><span class="tel-v is-speed" id="t-speed">78&nbsp;px/s</span></div>
+          <div class="tel-cell"><span class="tel-k">Velocity angle</span><span class="tel-v" id="t-angle">13°</span></div>
+          <div class="tel-cell"><span class="tel-k">Vector (vx, vy)</span><span class="tel-v" id="t-vec">(76, 18)</span></div>
+        </div>
+        <div class="ctrl-mount" id="drift-controls"></div>
+      </div>
+      <figcaption><span class="fig-n">Fig. 1</span>Target build: steer with Left/Right and hold Thrust forward to bend your velocity arrow toward all three beacons while dodging the drifting asteroid.</figcaption>
+    </figure>
+  </section>
+
+  <section id="guide">
+    <p class="ve-label caps">Math field guide</p>
+    <h2>Three vector ideas behind Drift</h2>
+
+    <div class="guide-block" id="vectors">
+      <p class="ve-label caps">Checkpoint 3 · Vector anatomy</p>
+      <h3>Two signed numbers set both direction and speed</h3>
+      <p>A velocity vector is a pair <code>(vx, vy)</code>: how many pixels to move sideways and vertically each second. On a computer screen, <code>y&nbsp;=&nbsp;0</code> sits at the top edge, so positive <code>vy</code> points <b>down</b> instead of up.</p>
+      <figure id="fig-vector-lab">
+        <div class="frame">
+          <svg class="ve-svg" id="svg-vector-lab" viewBox="0 0 760 360" role="img" aria-label="Interactive 2D vector coordinate plane. Origin sits at center. A right triangle shows horizontal leg vx and vertical leg vy meeting at a right angle, with the velocity arrow as the hypotenuse of length sqrt(vx^2 + vy^2) and angle atan2(vy, vx). Positive y points downward.">
+            <g id="vl-grid">
+              <line class="grid-ln" x1="160" y1="32" x2="160" y2="328"/>
+              <line class="grid-ln" x1="270" y1="32" x2="270" y2="328"/>
+              <line class="grid-ln" x1="490" y1="32" x2="490" y2="328"/>
+              <line class="grid-ln" x1="600" y1="32" x2="600" y2="328"/>
+              <line class="grid-ln" x1="60" y1="70" x2="700" y2="70"/>
+              <line class="grid-ln" x1="60" y1="290" x2="700" y2="290"/>
+            </g>
+            <line class="axis-ln" x1="60" y1="180" x2="700" y2="180"/>
+            <line class="axis-ln" x1="380" y1="32" x2="380" y2="328"/>
+            <text class="axis-t" x="696" y="168" text-anchor="end">+x (right)</text>
+            <text class="axis-t" x="64" y="168" text-anchor="start">−x (left)</text>
+            <text class="axis-t" x="392" y="46" text-anchor="start">−y (up)</text>
+            <text class="axis-t" x="392" y="322" text-anchor="start">+y (down)</text>
+
+            <rect class="callout-box" x="24" y="24" width="218" height="58" rx="6"/>
+            <text class="val-t" x="38" y="46">Screen coordinates</text>
+            <text class="note-t" x="38" y="68">y = 0 is top edge; +vy goes down</text>
+
+            <path class="right-mark" id="vl-right" d="M500 180 V168 H512"/>
+            <path class="arc-ln" id="vl-arc" data-ref="angle" d="M424 180 A44 44 0 0 0 416.6 155.6"/>
+            <line class="leg-x" id="vl-leg-x" data-ref="vx" x1="380" y1="180" x2="512" y2="180"/>
+            <line class="leg-y" id="vl-leg-y" data-ref="vy" x1="512" y1="180" x2="512" y2="92"/>
+            <line class="vec-main" id="vl-arrow" data-ref="speed" x1="380" y1="180" x2="512" y2="92"/>
+            <circle class="hit-dot" cx="380" cy="180" r="4"/>
+
+            <text class="val-t halo" id="vl-lbl-x" data-ref="vx" x="446" y="202" text-anchor="middle">vx = 120</text>
+            <text class="val-ok halo" id="vl-lbl-y" data-ref="vy" x="524" y="140" text-anchor="start">vy = −80</text>
+            <text class="val-accent halo" id="vl-lbl-len" data-ref="speed" x="436" y="117" text-anchor="end">|v| = 144.2</text>
+            <text class="val-accent halo" id="vl-lbl-ang" data-ref="angle" x="436" y="168" text-anchor="start">−33.7°</text>
+          </svg>
+          <div class="formula-strip" id="vl-readout">
+            <span><span class="ve-ref" data-ref="speed" tabindex="0">speed</span> = √(<span class="ve-ref" data-ref="vx" tabindex="0" id="vl-vx-val">120</span>² + (<span class="ve-ref" data-ref="vy" tabindex="0" id="vl-vy-val">−80</span>)²) = <span class="f-accent" id="vl-speed-out">144.2&nbsp;px/s</span></span>
+            <span><span class="ve-ref" data-ref="angle" tabindex="0">angle</span> = atan2(<span id="vl-ang-vy">−80</span>, <span id="vl-ang-vx">120</span>) = <span class="f-accent" id="vl-angle-out">−33.7°</span></span>
+            <span class="f-note" id="vl-quad-out">Right and up (negative vy climbs).</span>
+          </div>
+          <div class="ctrl-mount" id="vector-controls"></div>
+        </div>
+        <figcaption><span class="fig-n">Fig. 2</span>The vector <code>(vx, vy)</code> is the hypotenuse of a right triangle: speed comes from Pythagoras and angle comes from <code>atan2(vy, vx)</code>.</figcaption>
+      </figure>
+    </div>
+
+    <div class="guide-block" id="thrust">
+      <p class="ve-label caps">Checkpoint 4 · Thrust and velocity</p>
+      <h3>Thrust adds tip-to-tail to the velocity you already have</h3>
+      <p>Firing the engine does not erase your old drift. Code builds a thrust arrow from your nose angle <code>(cos&nbsp;θ, sin&nbsp;θ)</code> and places its tail on the tip of your current velocity.</p>
+      <figure id="fig-addition">
+        <div class="frame">
+          <svg class="ve-svg" id="svg-addition" viewBox="0 0 760 340" role="img" aria-label="Tip-to-tail vector addition diagram. A ship starts with velocity v_old. A thrust arrow at the ship's nose angle starts from the tip of v_old. The new velocity arrow v_new goes from the ship straight to the tip of the thrust arrow.">
+            <line class="grid-ln" x1="60" y1="185" x2="490" y2="185"/>
+            <line class="grid-ln" x1="175" y1="30" x2="175" y2="310"/>
+
+            <line class="guide-ln" id="va-nose-ray" x1="175" y1="185" x2="156" y2="132"/>
+            <line class="vec-old" id="va-vold" x1="175" y1="185" x2="305" y2="170"/>
+            <line class="vec-thrust" id="va-thrust" x1="305" y1="170" x2="271" y2="76"/>
+            <line class="vec-main" id="va-vnew" x1="175" y1="185" x2="271" y2="76"/>
+
+            <circle class="joint-dot" id="va-joint" cx="305" cy="170" r="4.5"/>
+            <g id="va-ship" transform="translate(175 185) rotate(-110)">
+              <polygon class="ship-glyph" points="16,0 -11,9 -7,0 -11,-9"/>
+            </g>
+
+            <text class="axis-t halo" x="240" y="206" text-anchor="middle">v_old (130, −15)</text>
+            <text class="val-warn halo" id="va-lbl-thrust" x="302" y="118" text-anchor="start">+ thrust (−34, −94)</text>
+            <text class="val-accent halo" id="va-lbl-new" x="210" y="116" text-anchor="end">v_new (96, −109)</text>
+
+            <rect class="callout-box" x="514" y="34" width="224" height="126" rx="6"/>
+            <text class="axis-t" x="530" y="58">EACH FRAME WITH UP HELD</text>
+            <text class="val-t" x="530" y="86">tx = cos(θ) × thrust</text>
+            <text class="val-t" x="530" y="110">ty = sin(θ) × thrust</text>
+            <text class="val-accent" x="530" y="138">v_new = v_old + (tx, ty)</text>
+          </svg>
+          <div class="formula-strip" id="va-readout">
+            <span>v_old = (130, −15)</span>
+            <span class="f-warn" id="va-thrust-out">+ thrust = (−34, −94)</span>
+            <span class="f-accent" id="va-new-out">= v_new = (96, −109)</span>
+            <span class="f-note" id="va-effect-out">Speed: 131 → 145&nbsp;px/s (curving up)</span>
+          </div>
+          <div class="ctrl-mount" id="addition-controls"></div>
+        </div>
+        <figcaption><span class="fig-n">Fig. 3</span>Drag the nose angle to see why pointing forward speeds up, pointing sideways curves your path, and pointing backward brakes.</figcaption>
+      </figure>
+    </div>
+
+    <div class="guide-block" id="bounce">
+      <p class="ve-label caps">Checkpoint 5 · Collisions</p>
+      <h3>A wall flips only the component pointing into it</h3>
+      <p>When a ship hits the right wall, its sideways speed <code>vx</code> reverses sign while its vertical speed <code>vy</code> keeps going untouched. A top or bottom wall does the opposite: only <code>vy</code> flips.</p>
+      <figure id="fig-bounce">
+        <div class="frame">
+          <svg class="ve-svg" id="svg-bounce" viewBox="0 0 760 320" role="img" aria-label="Wall bounce reflection diagram. An incoming velocity arrow splits into a normal component into the wall and a parallel component along the wall. After impact, only the normal component reverses sign while the parallel component stays identical.">
+            <rect class="wall-hatch" id="wb-hatch" x="356" y="28" width="18" height="264"/>
+            <line class="wall-face" id="wb-face" x1="356" y1="28" x2="356" y2="292"/>
+            <line class="guide-ln" id="wb-normal-ln" x1="176" y1="160" x2="356" y2="160"/>
+
+            <line class="leg-norm" id="wb-in-n" x1="245" y1="83" x2="356" y2="83"/>
+            <line class="leg-y" id="wb-in-p" x1="356" y1="83" x2="356" y2="160"/>
+            <line class="leg-norm" id="wb-out-n" x1="356" y1="237" x2="245" y2="237"/>
+            <line class="leg-y" id="wb-out-p" x1="356" y1="160" x2="356" y2="237"/>
+
+            <line class="vec-in" id="wb-vin" x1="245" y1="83" x2="356" y2="160"/>
+            <line class="vec-out" id="wb-vout" x1="356" y1="160" x2="245" y2="237"/>
+            <circle class="hit-dot" id="wb-hit" cx="356" cy="160" r="5"/>
+
+            <text class="val-t halo" id="wb-lbl-vin" x="231" y="87" text-anchor="end">v_in</text>
+            <text class="val-accent halo" id="wb-lbl-vout" x="231" y="241" text-anchor="end">v_out</text>
+            <text class="val-warn halo" id="wb-lbl-inn" x="300" y="71" text-anchor="middle">vx = +111</text>
+            <text class="val-warn halo" id="wb-lbl-outn" x="300" y="259" text-anchor="middle">vx = −111 (flips)</text>
+            <text class="val-ok halo" id="wb-lbl-inp" x="384" y="125" text-anchor="start">vy = +77</text>
+            <text class="val-ok halo" id="wb-lbl-outp" x="384" y="203" text-anchor="start">vy = +77 (same)</text>
+            <text class="axis-t" id="wb-lbl-wall" x="365" y="20" text-anchor="middle">RIGHT WALL</text>
+
+            <rect class="callout-box" x="524" y="72" width="216" height="172" rx="6"/>
+            <text class="axis-t" id="wb-rule-head" x="540" y="98">SIDE WALL RULE</text>
+            <text class="val-warn" id="wb-rule-1" x="540" y="132">vx = −vx</text>
+            <text class="note-t" id="wb-rule-1s" x="540" y="152">normal (sideways) flips</text>
+            <text class="val-ok" id="wb-rule-2" x="540" y="188">vy = vy</text>
+            <text class="note-t" id="wb-rule-2s" x="540" y="208">parallel (vertical) stays</text>
+            <text class="axis-t" id="wb-rule-3" x="540" y="232">angle in = 35° = angle out</text>
+          </svg>
+          <div class="ctrl-mount" id="bounce-controls"></div>
+        </div>
+        <figcaption><span class="fig-n">Fig. 4</span>Bounce code needs one minus sign: flip only the component perpendicular to the wall, so the angle in always equals the angle out.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section id="finish">
+    <p class="ve-label caps">Mentor sign-off</p>
+    <h2>How you'll show it</h2>
+    <p>When all six checkpoints are checked off, run your <code>drift.py</code> live for a teacher, parent, or partner and walk through these four checks.</p>
+
+    <ol class="signoff-list">
+      <li><span class="signoff-k">1. Pure drift</span><span class="signoff-v">Tap Thrust once, lift your hands off the keyboard, and show the ship gliding at steady speed until it reaches a wall.</span></li>
+      <li><span class="signoff-k">2. Clean wall bounce</span><span class="signoff-v">Hit a side wall at an angle and explain why <code>vel.x</code> flips sign while <code>vel.y</code> stays the same.</span></li>
+      <li><span class="signoff-k">3. Win, crash, and reset</span><span class="signoff-v">Collect all 3 beacons to trigger the win screen, press <code>R</code> to restart, then fly into the asteroid to prove collision works.</span></li>
+      <li><span class="signoff-k">4. Read your own code</span><span class="signoff-v">Point to the lines where you compute <code>(cos, sin)</code> thrust and update <code>vel</code> and <code>pos</code> with <code>dt</code>.</span></li>
+    </ol>
+
+    <h3 class="sec-sub">Three bonus challenges</h3>
+    <div class="goal-grid">
+      <div class="goal-item">
+        <h4>Draw live vector arrows</h4>
+        <p>Add a <code>V</code> key toggle that draws your velocity arrow and thrust arrow right from the ship, just like the target build above.</p>
+      </div>
+      <div class="goal-item">
+        <h4>Cap top speed or add brakes</h4>
+        <p>Use <code>vel.scale_to_length(320)</code> when speed passes 320, or bind the Down key to gently brake with <code>vel *= 0.96</code>.</p>
+      </div>
+      <div class="goal-item">
+        <h4>Add a second asteroid</h4>
+        <p>Store asteroids in a list of <code>(pos, vel)</code> pairs and spawn an extra rock each time you clear all 3 beacons.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="formulas">
+    <p class="ve-label caps">Quick reference</p>
+    <h2>Six vector formulas and three common fixes</h2>
+
+    <div class="ve-table">
+      <table>
+        <thead>
+          <tr>
+            <th>What you want</th>
+            <th>Math formula</th>
+            <th>Python / Pygame</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Direction from angle θ</td>
+            <td><code>(cos&nbsp;θ, sin&nbsp;θ)</code></td>
+            <td><code>Vector2(math.cos(r), math.sin(r))</code></td>
+          </tr>
+          <tr>
+            <td>Speed (vector length)</td>
+            <td><code>√(vx² + vy²)</code></td>
+            <td><code>vel.length()</code></td>
+          </tr>
+          <tr>
+            <td>Angle of velocity</td>
+            <td><code>atan2(vy, vx)</code></td>
+            <td><code>math.degrees(math.atan2(vel.y, vel.x))</code></td>
+          </tr>
+          <tr>
+            <td>Update velocity &amp; position</td>
+            <td><code>v ← v + a×dt; p ← p + v×dt</code></td>
+            <td><code>vel += thrust * dt; pos += vel * dt</code></td>
+          </tr>
+          <tr>
+            <td>Bounce off vertical wall</td>
+            <td><code>vx ← −vx</code></td>
+            <td><code>vel.x = -vel.x</code></td>
+          </tr>
+          <tr>
+            <td>Distance between two points</td>
+            <td><code>√((x₂−x₁)² + (y₂−y₁)²)</code></td>
+            <td><code>pos.distance_to(beacon)</code></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3 class="sec-sub">Troubleshooting</h3>
+    <div class="fix-list">
+      <div class="fix-row">
+        <div class="fix-symptom">No module named 'pygame'</div>
+        <div class="fix-answer">Install with the same Python you run: <code>python3 -m pip install pygame</code> (or <code>py -m pip install pygame</code> on Windows).</div>
+      </div>
+      <div class="fix-row">
+        <div class="fix-symptom">Ship gets stuck shaking on a wall</div>
+        <div class="fix-answer">Clamp <code>pos.x</code> inside <code>[r, W - r]</code> in the same check where you flip <code>vel.x = -vel.x</code>, so it cannot stay outside the border on the next frame.</div>
+      </div>
+      <div class="fix-row">
+        <div class="fix-symptom">Ship moves way too fast or too slow</div>
+        <div class="fix-answer">Multiply both thrust and velocity by <code>dt = clock.tick(60) / 1000</code>. Without <code>dt</code>, speed changes with your computer's frame rate.</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sources" aria-label="Sources">
+    <p class="ve-label caps">Notes</p>
+    <p>Uses Pygame 2 <code>pygame.Vector2</code> and standard 2D screen coordinates (<code>+x</code> right, <code>+y</code> down). Drift is a self-contained student build mission.</p>
+  </section>
+</main>
+
+<script src="../plugins/visual-explainer/kit/kit.js" data-ve-kit></script>
+<script>
+(function () {
+  "use strict";
+
+  const fmtSign = (n, decimals) => {
+    const rounded = decimals ? Number(n).toFixed(decimals) : String(Math.round(n));
+    return rounded.replace("-", "−");
+  };
+  const fmtPlus = (n) => (n >= 0 ? "+" + Math.round(n) : "−" + Math.abs(Math.round(n)));
+
+  const readPalette = () => {
+    const cs = getComputedStyle(document.documentElement);
+    const get = (k, fb) => cs.getPropertyValue(k).trim() || fb;
+    return {
+      mono: get("--font-mono", "monospace"),
+      sans: get("--font-sans", "sans-serif"),
+    };
+  };
+
+  (function initCheckpoints() {
+    const KEY = "drift-mission-v1";
+    const checks = Array.from(document.querySelectorAll(".cp-check"));
+    const countEl = document.getElementById("prog-count");
+    const barEl = document.getElementById("prog-bar");
+    const fillEl = document.getElementById("prog-fill");
+    const resetBtn = document.getElementById("prog-reset");
+    if (!checks.length || !countEl || !barEl || !fillEl) return;
+
+    const loadState = () => {
+      try {
+        const raw = window.localStorage.getItem(KEY);
+        if (!raw) return {};
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === "object" ? parsed : {};
+      } catch (_) {
+        return {};
+      }
+    };
+
+    const saveState = (map) => {
+      try {
+        window.localStorage.setItem(KEY, JSON.stringify(map));
+      } catch (_) {}
+    };
+
+    const syncUI = () => {
+      let done = 0;
+      const map = {};
+      checks.forEach((chk) => {
+        const id = chk.dataset.cp;
+        const on = chk.checked;
+        map[id] = on;
+        if (on) done++;
+        const card = chk.closest(".cp-card");
+        if (card) {
+          card.classList.toggle("is-done", on);
+          const badge = card.querySelector("[data-state]");
+          if (badge) badge.textContent = on ? "Done" : "To do";
+        }
+      });
+      const total = checks.length;
+      const pct = Math.round((done / total) * 100);
+      const allDone = done === total;
+      countEl.textContent = allDone ? "All 6 checkpoints complete" : done + " / " + total + " complete";
+      countEl.classList.toggle("is-done", allDone);
+      barEl.setAttribute("aria-valuenow", String(done));
+      fillEl.style.width = pct + "%";
+      fillEl.classList.toggle("is-done", allDone);
+      saveState(map);
+    };
+
+    const saved = loadState();
+    checks.forEach((chk) => {
+      chk.checked = Boolean(saved[chk.dataset.cp]);
+      chk.addEventListener("change", syncUI);
+    });
+
+    if (resetBtn) {
+      resetBtn.addEventListener("click", () => {
+        checks.forEach((chk) => {
+          chk.checked = false;
+        });
+        syncUI();
+      });
+    }
+
+    syncUI();
+  })();
+
+  (function initDrift() {
+    const canvas = document.getElementById("drift-canvas");
+    const ctrlMount = document.getElementById("drift-controls");
+    if (!canvas || !ctrlMount) return;
+    const ctx = canvas.getContext("2d");
+    const W = 960;
+    const H = 340;
+    const SHIP_R = 19;
+    const BEACON_R = 18;
+    const ROCK_R = 34;
+    const TURN_SPEED = 205;
+    const THRUST = 265;
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    const space = {
+      bg: "#0b1424",
+      grid: "rgba(130, 175, 232, 0.16)",
+      star: "#e6f0ff",
+      hudBright: "#f8fafc",
+      shipFill: "#162640",
+      shipStroke: "#f8fafc",
+      vel: "#38bdf8",
+      thrust: "#fb923c",
+      beacon: "#4ade80",
+      rock: "#fb7185",
+      trail: "rgba(147, 197, 253, 0.58)",
+    };
+
+    const stars = Array.from({ length: 52 }, (_, i) => {
+      const a = Math.sin(i * 127.1 + 311.7) * 43758.5453;
+      const b = Math.sin(i * 269.5 + 183.3) * 43758.5453;
+      return {
+        x: (a - Math.floor(a)) * (W - 36) + 18,
+        y: (b - Math.floor(b)) * (H - 36) + 18,
+        r: i % 8 === 0 ? 2.2 : i % 3 === 0 ? 1.7 : 1.25,
+        alpha: i % 8 === 0 ? 0.9 : i % 3 === 0 ? 0.72 : 0.5,
+        cross: i % 8 === 0,
+      };
+    });
+
+    const rockShape = Array.from({ length: 9 }, (_, i) => {
+      const a = (i / 9) * Math.PI * 2;
+      const rad = ROCK_R * (i % 2 === 0 ? 1.04 : 0.82);
+      return { x: Math.cos(a) * rad, y: Math.sin(a) * rad };
+    });
+
+    let state;
+    let showVectors = true;
+    let pausedForReduced = reducedMotion;
+    const input = { left: false, right: false, up: false };
+    const heldKeys = new Set();
+
+    const makeGame = () => ({
+      pos: { x: 150, y: 175 },
+      vel: { x: 76, y: 18 },
+      angle: -52,
+      beacons: [
+        { id: 1, x: 740, y: 84, got: false },
+        { id: 2, x: 810, y: 254, got: false },
+        { id: 3, x: 265, y: 270, got: false },
+      ],
+      rock: { x: 525, y: 175, vx: -86, vy: 54, spin: 0 },
+      trail: [],
+      trailTick: 0,
+      status: "play",
+      elapsed: 0,
+    });
+
+    state = makeGame();
+
+    const leftGroup = document.createElement("div");
+    leftGroup.className = "ctrl-group";
+    const rightGroup = document.createElement("div");
+    rightGroup.className = "ctrl-group";
+
+    const mkBtn = (label, cls) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "ctrl-btn" + (cls ? " " + cls : "");
+      b.textContent = label;
+      return b;
+    };
+
+    const btnLeft = mkBtn("← Turn left");
+    const btnUp = mkBtn("↑ Thrust forward", "is-primary");
+    const btnRight = mkBtn("Turn right →");
+    const btnVec = mkBtn("Show vectors: On", "is-secondary");
+    btnVec.setAttribute("aria-pressed", "true");
+    const btnReset = mkBtn("Reset (R)");
+
+    leftGroup.append(btnLeft, btnUp, btnRight);
+    rightGroup.append(btnVec, btnReset);
+    ctrlMount.append(leftGroup, rightGroup);
+
+    const bindHold = (btn, key) => {
+      const down = (e) => {
+        e.preventDefault();
+        pausedForReduced = false;
+        input[key] = true;
+        btn.classList.add("is-active");
+      };
+      const up = () => {
+        input[key] = false;
+        btn.classList.remove("is-active");
+      };
+      btn.addEventListener("pointerdown", down);
+      btn.addEventListener("pointerup", up);
+      btn.addEventListener("pointercancel", up);
+      btn.addEventListener("pointerleave", up);
+    };
+    bindHold(btnLeft, "left");
+    bindHold(btnUp, "up");
+    bindHold(btnRight, "right");
+
+    btnVec.addEventListener("click", () => {
+      showVectors = !showVectors;
+      btnVec.setAttribute("aria-pressed", String(showVectors));
+      btnVec.textContent = showVectors ? "Show vectors: On" : "Show vectors: Off";
+      draw();
+    });
+
+    const resetGame = () => {
+      state = makeGame();
+      pausedForReduced = false;
+      updateTelemetry();
+      draw();
+    };
+    btnReset.addEventListener("click", resetGame);
+    canvas.addEventListener("pointerdown", () => {
+      pausedForReduced = false;
+    });
+
+    const isDriftInView = () => {
+      const r = canvas.getBoundingClientRect();
+      return r.bottom > 60 && r.top < window.innerHeight - 60;
+    };
+
+    const syncKeyButtons = () => {
+      btnLeft.classList.toggle("is-active", input.left || heldKeys.has("left"));
+      btnRight.classList.toggle("is-active", input.right || heldKeys.has("right"));
+      btnUp.classList.toggle("is-active", input.up || heldKeys.has("up"));
+    };
+
+    window.addEventListener("keydown", (e) => {
+      const tag = document.activeElement && document.activeElement.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      const k = e.key;
+      if ((k === "ArrowLeft" || k === "ArrowRight" || k === "ArrowUp") && !isDriftInView()) return;
+      if (k === "ArrowLeft" || k === "a" || k === "A") {
+        e.preventDefault();
+        pausedForReduced = false;
+        heldKeys.add("left");
+        syncKeyButtons();
+      } else if (k === "ArrowRight" || k === "d" || k === "D") {
+        e.preventDefault();
+        pausedForReduced = false;
+        heldKeys.add("right");
+        syncKeyButtons();
+      } else if (k === "ArrowUp" || k === "w" || k === "W") {
+        e.preventDefault();
+        pausedForReduced = false;
+        heldKeys.add("up");
+        syncKeyButtons();
+      } else if (k === "r" || k === "R") {
+        if (isDriftInView()) resetGame();
+      } else if (k === "v" || k === "V") {
+        if (isDriftInView()) btnVec.click();
+      }
+    });
+
+    window.addEventListener("keyup", (e) => {
+      const k = e.key;
+      if (k === "ArrowLeft" || k === "a" || k === "A") heldKeys.delete("left");
+      if (k === "ArrowRight" || k === "d" || k === "D") heldKeys.delete("right");
+      if (k === "ArrowUp" || k === "w" || k === "W") heldKeys.delete("up");
+      syncKeyButtons();
+    });
+
+    window.addEventListener("blur", () => {
+      heldKeys.clear();
+      input.left = input.right = input.up = false;
+      syncKeyButtons();
+    });
+
+    const tBeacons = document.getElementById("t-beacons");
+    const tSpeed = document.getElementById("t-speed");
+    const tAngle = document.getElementById("t-angle");
+    const tVec = document.getElementById("t-vec");
+
+    const updateTelemetry = () => {
+      const gotCount = state.beacons.filter((b) => b.got).length;
+      const speed = Math.hypot(state.vel.x, state.vel.y);
+      const vAng = speed > 0.5 ? (Math.atan2(state.vel.y, state.vel.x) * 180) / Math.PI : state.angle;
+      tBeacons.textContent = gotCount + " / 3";
+      tSpeed.textContent = Math.round(speed) + "\u00a0px/s";
+      tAngle.textContent = fmtSign(vAng, 0) + "°";
+      tVec.textContent = "(" + fmtSign(state.vel.x, 0) + ", " + fmtSign(state.vel.y, 0) + ")";
+    };
+
+    const drawArrow = (x1, y1, dx, dy, color, dashed, label, monoFont, alpha) => {
+      const len = Math.hypot(dx, dy);
+      if (len < 8) return;
+      const x2 = x1 + dx;
+      const y2 = y1 + dy;
+      const ang = Math.atan2(dy, dx);
+      ctx.save();
+      ctx.globalAlpha = alpha === undefined ? 1 : alpha;
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
+      ctx.lineWidth = dashed ? 2.8 : 3.8;
+      ctx.lineCap = "round";
+      if (dashed) ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2 - Math.cos(ang) * 6, y2 - Math.sin(ang) * 6);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const head = dashed ? 11 : 13;
+      ctx.beginPath();
+      ctx.moveTo(x2, y2);
+      ctx.lineTo(x2 - head * Math.cos(ang - 0.45), y2 - head * Math.sin(ang - 0.45));
+      ctx.lineTo(x2 - head * Math.cos(ang + 0.45), y2 - head * Math.sin(ang + 0.45));
+      ctx.closePath();
+      ctx.fill();
+      if (label) {
+        ctx.font = "700 15px " + monoFont;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        const ox = Math.cos(ang) * 12;
+        const oy = Math.sin(ang) * 12;
+        const lx = Math.max(12, Math.min(W - 64, x2 + ox));
+        const ly = Math.max(20, Math.min(H - 20, y2 + oy));
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = space.bg;
+        ctx.strokeText(label, lx, ly);
+        ctx.fillText(label, lx, ly);
+      }
+      ctx.restore();
+    };
+
+    const draw = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      if (canvas.width !== W * dpr || canvas.height !== H * dpr) {
+        canvas.width = W * dpr;
+        canvas.height = H * dpr;
+      }
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      const pal = readPalette();
+
+      ctx.fillStyle = space.bg;
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.strokeStyle = space.grid;
+      ctx.lineWidth = 1;
+      for (let x = 60; x < W; x += 60) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, H);
+        ctx.stroke();
+      }
+      for (let y = 60; y < H; y += 60) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(W, y);
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = space.star;
+      ctx.strokeStyle = space.star;
+      ctx.lineWidth = 1.25;
+      stars.forEach((s) => {
+        ctx.globalAlpha = s.alpha;
+        if (s.cross) {
+          ctx.beginPath();
+          ctx.moveTo(s.x - 4.5, s.y);
+          ctx.lineTo(s.x + 4.5, s.y);
+          ctx.moveTo(s.x, s.y - 4.5);
+          ctx.lineTo(s.x, s.y + 4.5);
+          ctx.stroke();
+        } else {
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      });
+      ctx.globalAlpha = 1;
+
+      if (state.trail.length > 1) {
+        for (let i = 0; i < state.trail.length; i++) {
+          const pt = state.trail[i];
+          ctx.globalAlpha = ((i + 1) / state.trail.length) * 0.65;
+          ctx.fillStyle = space.trail;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, 2.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      state.beacons.forEach((b) => {
+        ctx.save();
+        ctx.translate(b.x, b.y);
+        if (b.got) {
+          ctx.strokeStyle = space.beacon;
+          ctx.globalAlpha = 0.45;
+          ctx.setLineDash([4, 4]);
+          ctx.lineWidth = 1.75;
+          ctx.beginPath();
+          ctx.arc(0, 0, BEACON_R, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.lineWidth = 2.5;
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+          ctx.beginPath();
+          ctx.moveTo(-6, 1);
+          ctx.lineTo(-1, 6);
+          ctx.lineTo(7, -5);
+          ctx.stroke();
+        } else {
+          ctx.strokeStyle = space.beacon;
+          ctx.lineWidth = 2;
+          ctx.globalAlpha = 0.55;
+          ctx.beginPath();
+          ctx.arc(0, 0, BEACON_R + 6, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+          ctx.beginPath();
+          ctx.moveTo(0, -BEACON_R);
+          ctx.lineTo(BEACON_R, 0);
+          ctx.lineTo(0, BEACON_R);
+          ctx.lineTo(-BEACON_R, 0);
+          ctx.closePath();
+          ctx.fillStyle = "#102820";
+          ctx.fill();
+          ctx.lineWidth = 2.75;
+          ctx.stroke();
+          ctx.font = "700 13px " + pal.mono;
+          ctx.fillStyle = space.beacon;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("B" + b.id, 0, 1);
+        }
+        ctx.restore();
+      });
+
+      ctx.save();
+      ctx.translate(state.rock.x, state.rock.y);
+      ctx.strokeStyle = space.rock;
+      ctx.lineWidth = 1.75;
+      ctx.setLineDash([5, 5]);
+      ctx.globalAlpha = 0.65;
+      ctx.beginPath();
+      ctx.arc(0, 0, ROCK_R + 7, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+      ctx.rotate(state.rock.spin);
+      ctx.beginPath();
+      rockShape.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+      ctx.closePath();
+      ctx.fillStyle = "#2b1620";
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(251, 113, 133, 0.38)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-12, -8);
+      ctx.lineTo(4, -2);
+      ctx.lineTo(13, 10);
+      ctx.moveTo(-6, 12);
+      ctx.lineTo(4, -2);
+      ctx.stroke();
+      ctx.restore();
+
+      const thrusting = (input.up || heldKeys.has("up")) && state.status === "play";
+      const rad = (state.angle * Math.PI) / 180;
+
+      if (showVectors) {
+        drawArrow(state.pos.x, state.pos.y, state.vel.x * 0.65, state.vel.y * 0.65, space.vel, false, "v", pal.mono, 1);
+        if (thrusting) {
+          drawArrow(state.pos.x, state.pos.y, Math.cos(rad) * 92, Math.sin(rad) * 92, space.thrust, false, "thrust", pal.mono, 1);
+        } else {
+          drawArrow(state.pos.x, state.pos.y, Math.cos(rad) * 72, Math.sin(rad) * 72, space.thrust, true, "thrust", pal.mono, 0.78);
+        }
+      }
+
+      ctx.save();
+      ctx.translate(state.pos.x, state.pos.y);
+      ctx.rotate(rad);
+      if (thrusting) {
+        ctx.beginPath();
+        ctx.moveTo(-13, -7);
+        ctx.lineTo(-31, 0);
+        ctx.lineTo(-13, 7);
+        ctx.closePath();
+        ctx.fillStyle = space.thrust;
+        ctx.fill();
+      }
+      ctx.beginPath();
+      ctx.moveTo(23, 0);
+      ctx.lineTo(-15, 13);
+      ctx.lineTo(-9, 0);
+      ctx.lineTo(-15, -13);
+      ctx.closePath();
+      ctx.fillStyle = space.shipFill;
+      ctx.fill();
+      ctx.strokeStyle = state.status === "hit" ? space.rock : space.shipStroke;
+      ctx.lineWidth = 3;
+      ctx.lineJoin = "round";
+      ctx.stroke();
+      ctx.restore();
+
+      if (state.status !== "play" || pausedForReduced) {
+        const msg =
+          state.status === "win"
+            ? "All 3 beacons collected in " + state.elapsed.toFixed(1) + " s. Press Reset or R to fly again."
+            : state.status === "hit"
+              ? "Hit the asteroid. Press Reset or R to try again."
+              : "Paused (reduced motion). Hold Thrust forward or Turn to fly.";
+        const col = state.status === "win" ? space.beacon : state.status === "hit" ? space.rock : space.vel;
+        ctx.save();
+        ctx.font = "600 14px " + pal.mono;
+        const tw = ctx.measureText(msg).width;
+        const bx = (W - tw - 36) / 2;
+        const by = H / 2 - 20;
+        ctx.fillStyle = "rgba(11, 20, 36, 0.94)";
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(bx, by, tw + 36, 40, 8);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = space.hudBright;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(msg, W / 2, by + 20);
+        ctx.restore();
+      }
+
+      ctx.restore();
+    };
+
+    const bounceObj = (obj, velObj, r) => {
+      if (obj.x < r || obj.x > W - r) {
+        obj.x = Math.max(r, Math.min(W - r, obj.x));
+        velObj.x = -velObj.x;
+      }
+      if (obj.y < r || obj.y > H - r) {
+        obj.y = Math.max(r, Math.min(H - r, obj.y));
+        velObj.y = -velObj.y;
+      }
+    };
+
+    let lastTime = performance.now();
+    const tick = (now) => {
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+
+      if (!pausedForReduced && state.status === "play") {
+        state.elapsed += dt;
+        const turnLeft = input.left || heldKeys.has("left");
+        const turnRight = input.right || heldKeys.has("right");
+        const thrustOn = input.up || heldKeys.has("up");
+
+        if (turnLeft) state.angle -= TURN_SPEED * dt;
+        if (turnRight) state.angle += TURN_SPEED * dt;
+        if (thrustOn) {
+          const rad = (state.angle * Math.PI) / 180;
+          state.vel.x += Math.cos(rad) * THRUST * dt;
+          state.vel.y += Math.sin(rad) * THRUST * dt;
+        }
+
+        state.pos.x += state.vel.x * dt;
+        state.pos.y += state.vel.y * dt;
+        bounceObj(state.pos, state.vel, SHIP_R);
+
+        state.rock.x += state.rock.vx * dt;
+        state.rock.y += state.rock.vy * dt;
+        state.rock.spin += 0.45 * dt;
+        if (state.rock.x < ROCK_R || state.rock.x > W - ROCK_R) {
+          state.rock.x = Math.max(ROCK_R, Math.min(W - ROCK_R, state.rock.x));
+          state.rock.vx = -state.rock.vx;
+        }
+        if (state.rock.y < ROCK_R || state.rock.y > H - ROCK_R) {
+          state.rock.y = Math.max(ROCK_R, Math.min(H - ROCK_R, state.rock.y));
+          state.rock.vy = -state.rock.vy;
+        }
+
+        state.trailTick += dt;
+        if (state.trailTick >= 0.055) {
+          state.trailTick = 0;
+          state.trail.push({ x: state.pos.x, y: state.pos.y });
+          if (state.trail.length > 28) state.trail.shift();
+        }
+
+        let remaining = 0;
+        state.beacons.forEach((b) => {
+          if (!b.got) {
+            if (Math.hypot(state.pos.x - b.x, state.pos.y - b.y) <= SHIP_R + BEACON_R + 2) {
+              b.got = true;
+            } else {
+              remaining++;
+            }
+          }
+        });
+        if (remaining === 0) {
+          state.status = "win";
+        } else if (Math.hypot(state.pos.x - state.rock.x, state.pos.y - state.rock.y) <= SHIP_R + ROCK_R - 2) {
+          state.status = "hit";
+        }
+        updateTelemetry();
+      }
+
+      draw();
+      requestAnimationFrame(tick);
+    };
+
+    updateTelemetry();
+    draw();
+    requestAnimationFrame(tick);
+  })();
+
+  (function initVectorLab() {
+    const mount = document.getElementById("vector-controls");
+    if (!mount) return;
+    const ox = 380;
+    const oy = 180;
+    const scale = 1.1;
+
+    const row = document.createElement("div");
+    row.className = "slider-row";
+
+    const mkSlider = (id, label, min, max, val) => {
+      const wrap = document.createElement("div");
+      wrap.className = "slider-field";
+      const lbl = document.createElement("label");
+      lbl.htmlFor = id;
+      lbl.textContent = label;
+      const inp = document.createElement("input");
+      inp.type = "range";
+      inp.id = id;
+      inp.min = String(min);
+      inp.max = String(max);
+      inp.value = String(val);
+      const out = document.createElement("output");
+      out.htmlFor = id;
+      out.textContent = fmtSign(val, 0) + "\u00a0px/s";
+      wrap.append(lbl, inp, out);
+      return { wrap, inp, out };
+    };
+
+    const sVx = mkSlider("sl-vx", "vx (sideways)", -200, 200, 120);
+    const sVy = mkSlider("sl-vy", "vy (down is +)", -120, 120, -80);
+    row.append(sVx.wrap, sVy.wrap);
+    mount.append(row);
+
+    const legX = document.getElementById("vl-leg-x");
+    const legY = document.getElementById("vl-leg-y");
+    const arrow = document.getElementById("vl-arrow");
+    const rightMark = document.getElementById("vl-right");
+    const arc = document.getElementById("vl-arc");
+    const lblX = document.getElementById("vl-lbl-x");
+    const lblY = document.getElementById("vl-lbl-y");
+    const lblLen = document.getElementById("vl-lbl-len");
+    const lblAng = document.getElementById("vl-lbl-ang");
+    const outVxVal = document.getElementById("vl-vx-val");
+    const outVyVal = document.getElementById("vl-vy-val");
+    const outSpeed = document.getElementById("vl-speed-out");
+    const outAngVy = document.getElementById("vl-ang-vy");
+    const outAngVx = document.getElementById("vl-ang-vx");
+    const outAngle = document.getElementById("vl-angle-out");
+    const outQuad = document.getElementById("vl-quad-out");
+
+    const model = (vx, vy) => {
+      const speed = Math.hypot(vx, vy);
+      const rad = Math.atan2(vy, vx);
+      const deg = (rad * 180) / Math.PI;
+      return { vx, vy, speed, rad, deg, tx: ox + vx * scale, ty: oy + vy * scale };
+    };
+
+    const render = () => {
+      const m = model(Number(sVx.inp.value), Number(sVy.inp.value));
+      sVx.out.textContent = fmtSign(m.vx, 0) + "\u00a0px/s";
+      sVy.out.textContent = fmtSign(m.vy, 0) + "\u00a0px/s";
+
+      legX.setAttribute("x2", m.tx.toFixed(1));
+      legX.setAttribute("y2", oy);
+      legY.setAttribute("x1", m.tx.toFixed(1));
+      legY.setAttribute("y1", oy);
+      legY.setAttribute("x2", m.tx.toFixed(1));
+      legY.setAttribute("y2", m.ty.toFixed(1));
+      arrow.setAttribute("x2", m.tx.toFixed(1));
+      arrow.setAttribute("y2", m.ty.toFixed(1));
+      arrow.style.visibility = m.speed < 2 ? "hidden" : "visible";
+
+      if (Math.abs(m.vx) >= 18 && Math.abs(m.vy) >= 18) {
+        const sx = m.vx > 0 ? -12 : 12;
+        const sy = m.vy > 0 ? 12 : -12;
+        rightMark.setAttribute("d", `M${(m.tx + sx).toFixed(1)} ${oy} V${(oy + sy).toFixed(1)} H${m.tx.toFixed(1)}`);
+        rightMark.style.visibility = "visible";
+      } else {
+        rightMark.style.visibility = "hidden";
+      }
+
+      const xLblY = m.vy <= 0 ? oy + 22 : oy - 12;
+      lblX.setAttribute("x", ((ox + m.tx) / 2).toFixed(1));
+      lblX.setAttribute("y", xLblY);
+      lblX.textContent = "vx = " + fmtSign(m.vx, 0);
+      lblX.style.visibility = Math.abs(m.vx) < 12 ? "hidden" : "visible";
+
+      const yLblX = m.vx >= 0 ? m.tx + 12 : m.tx - 12;
+      lblY.setAttribute("x", yLblX.toFixed(1));
+      lblY.setAttribute("y", ((oy + m.ty) / 2 + 5).toFixed(1));
+      lblY.setAttribute("text-anchor", m.vx >= 0 ? "start" : "end");
+      lblY.textContent = "vy = " + fmtSign(m.vy, 0);
+      lblY.style.visibility = Math.abs(m.vy) < 12 ? "hidden" : "visible";
+
+      if (m.speed >= 12) {
+        const mx = (ox + m.tx) / 2;
+        const my = (oy + m.ty) / 2;
+        const nx = -(m.ty - oy) / (m.speed * scale);
+        const ny = (m.tx - ox) / (m.speed * scale);
+        const side = m.vx >= 0 ? (m.vy <= 0 ? -1 : 1) : m.vy <= 0 ? 1 : -1;
+        const oxN = nx * side;
+        const oyN = ny * side;
+        let anchor = "middle";
+        let lx = mx + oxN * 26;
+        let ly = my + oyN * 26;
+        if (oxN < -0.15) {
+          anchor = "end";
+          lx = mx + oxN * 18;
+          ly = my + oyN * 18 + (oyN > 0 ? 10 : -4);
+        } else if (oxN > 0.15) {
+          anchor = "start";
+          lx = mx + oxN * 18;
+          ly = my + oyN * 18 + (oyN > 0 ? 10 : -4);
+        }
+        lblLen.setAttribute("x", lx.toFixed(1));
+        lblLen.setAttribute("y", ly.toFixed(1));
+        lblLen.setAttribute("text-anchor", anchor);
+        lblLen.textContent = "|v| = " + m.speed.toFixed(1);
+        lblLen.style.visibility = "visible";
+      } else {
+        lblLen.style.visibility = "hidden";
+      }
+
+      if (m.speed >= 16 && Math.abs(m.deg) > 4) {
+        const r = Math.min(44, m.speed * scale * 0.45);
+        const ax = ox + r * Math.cos(m.rad);
+        const ay = oy + r * Math.sin(m.rad);
+        const sweep = m.rad >= 0 ? 1 : 0;
+        arc.setAttribute("d", `M${(ox + r).toFixed(1)} ${oy} A${r.toFixed(1)} ${r.toFixed(1)} 0 0 ${sweep} ${ax.toFixed(1)} ${ay.toFixed(1)}`);
+        arc.style.visibility = "visible";
+        const mid = m.rad / 2;
+        lblAng.setAttribute("x", (ox + (r + 16) * Math.cos(mid)).toFixed(1));
+        lblAng.setAttribute("y", (oy + (r + 16) * Math.sin(mid) + 4).toFixed(1));
+        lblAng.setAttribute("text-anchor", Math.cos(mid) >= 0 ? "start" : "end");
+        lblAng.textContent = fmtSign(m.deg, 1) + "°";
+        lblAng.style.visibility = "visible";
+      } else {
+        arc.style.visibility = "hidden";
+        lblAng.style.visibility = "hidden";
+      }
+
+      const horiz = m.vx > 0 ? "Right" : m.vx < 0 ? "Left" : "Centered";
+      const vert = m.vy < 0 ? "and up (negative vy climbs)" : m.vy > 0 ? "and down (positive vy drops)" : "and level";
+      const note = m.speed < 1 ? "Zero velocity: the ship stands still." : horiz + " " + vert + ".";
+
+      const vxS = fmtSign(m.vx, 0);
+      const vyS = fmtSign(m.vy, 0);
+      outVxVal.textContent = vxS;
+      outVyVal.textContent = vyS;
+      outSpeed.textContent = m.speed.toFixed(1) + "\u00a0px/s";
+      outAngVy.textContent = vyS;
+      outAngVx.textContent = vxS;
+      outAngle.textContent = fmtSign(m.deg, 1) + "°";
+      outQuad.textContent = note;
+    };
+
+    sVx.inp.addEventListener("input", render);
+    sVy.inp.addEventListener("input", render);
+    render();
+  })();
+
+  (function initAddition() {
+    const mount = document.getElementById("addition-controls");
+    if (!mount) return;
+    const ox = 175;
+    const oy = 185;
+    const oldVx = 130;
+    const oldVy = -15;
+    const oldSpeed = Math.hypot(oldVx, oldVy);
+
+    const row = document.createElement("div");
+    row.className = "slider-row";
+
+    const mkSlider = (id, label, min, max, val, unit) => {
+      const wrap = document.createElement("div");
+      wrap.className = "slider-field";
+      const lbl = document.createElement("label");
+      lbl.htmlFor = id;
+      lbl.textContent = label;
+      const inp = document.createElement("input");
+      inp.type = "range";
+      inp.id = id;
+      inp.min = String(min);
+      inp.max = String(max);
+      inp.value = String(val);
+      const out = document.createElement("output");
+      out.htmlFor = id;
+      out.textContent = fmtSign(val, 0) + unit;
+      wrap.append(lbl, inp, out);
+      return { wrap, inp, out };
+    };
+
+    const sAng = mkSlider("sl-nose", "Ship nose angle θ", -180, 180, -110, "°");
+    const sThr = mkSlider("sl-thr", "Thrust size", 30, 110, 100, "\u00a0px/s");
+    row.append(sAng.wrap, sThr.wrap);
+    mount.append(row);
+
+    const ship = document.getElementById("va-ship");
+    const ray = document.getElementById("va-nose-ray");
+    const thrustLn = document.getElementById("va-thrust");
+    const vnewLn = document.getElementById("va-vnew");
+    const lblT = document.getElementById("va-lbl-thrust");
+    const lblN = document.getElementById("va-lbl-new");
+    const outT = document.getElementById("va-thrust-out");
+    const outN = document.getElementById("va-new-out");
+    const outE = document.getElementById("va-effect-out");
+
+    const model = (deg, mag) => {
+      const rad = (deg * Math.PI) / 180;
+      const tx = Math.cos(rad) * mag;
+      const ty = Math.sin(rad) * mag;
+      const nx = oldVx + tx;
+      const ny = oldVy + ty;
+      const newSpeed = Math.hypot(nx, ny);
+      return { deg, rad, mag, tx, ty, nx, ny, newSpeed };
+    };
+
+    const render = () => {
+      const m = model(Number(sAng.inp.value), Number(sThr.inp.value));
+      sAng.out.textContent = fmtSign(m.deg, 0) + "°";
+      sThr.out.textContent = Math.round(m.mag) + "\u00a0px/s";
+
+      const tipOldX = ox + oldVx;
+      const tipOldY = oy + oldVy;
+      const tipNewX = tipOldX + m.tx;
+      const tipNewY = tipOldY + m.ty;
+
+      ship.setAttribute("transform", `translate(${ox} ${oy}) rotate(${m.deg})`);
+      ray.setAttribute("x2", (ox + Math.cos(m.rad) * 56).toFixed(1));
+      ray.setAttribute("y2", (oy + Math.sin(m.rad) * 56).toFixed(1));
+
+      thrustLn.setAttribute("x2", tipNewX.toFixed(1));
+      thrustLn.setAttribute("y2", tipNewY.toFixed(1));
+      vnewLn.setAttribute("x2", tipNewX.toFixed(1));
+      vnewLn.setAttribute("y2", tipNewY.toFixed(1));
+
+      const tMidX = (tipOldX + tipNewX) / 2;
+      const tMidY = (tipOldY + tipNewY) / 2;
+      if (Math.abs(m.tx) > Math.abs(m.ty)) {
+        lblT.setAttribute("x", Math.min(tMidX, 410).toFixed(1));
+        lblT.setAttribute("y", (tMidY + (m.ty >= 0 ? 22 : -14)).toFixed(1));
+        lblT.setAttribute("text-anchor", "middle");
+      } else {
+        const rightRoom = tMidX < 340;
+        lblT.setAttribute("x", (tMidX + (rightRoom ? 14 : -14)).toFixed(1));
+        lblT.setAttribute("y", (tMidY + 4).toFixed(1));
+        lblT.setAttribute("text-anchor", rightRoom ? "start" : "end");
+      }
+      lblT.textContent = `+ thrust (${fmtSign(m.tx, 0)}, ${fmtSign(m.ty, 0)})`;
+
+      const nMidX = (ox + tipNewX) / 2;
+      const nMidY = (oy + tipNewY) / 2;
+      lblN.setAttribute("x", (nMidX - 10).toFixed(1));
+      lblN.setAttribute("y", (nMidY + (m.ny <= 0 ? -14 : 22)).toFixed(1));
+      lblN.setAttribute("text-anchor", "end");
+      lblN.textContent = `v_new (${fmtSign(m.nx, 0)}, ${fmtSign(m.ny, 0)})`;
+
+      const delta = m.newSpeed - oldSpeed;
+      let behavior = "curving";
+      if (Math.abs(m.ty) < 26 && m.tx > 0) behavior = "speeding up";
+      else if (Math.abs(m.ty) < 26 && m.tx < 0) behavior = "braking";
+      else if (delta < -12) behavior = m.ty < 0 ? "braking & curving up" : "braking & curving down";
+      else if (delta > 12) behavior = m.ty < 0 ? "curving up faster" : "curving down faster";
+      else behavior = m.ty < 0 ? "curving up" : "curving down";
+
+      outT.textContent = `+ thrust = (${fmtSign(m.tx, 0)}, ${fmtSign(m.ty, 0)})`;
+      outN.textContent = `= v_new = (${fmtSign(m.nx, 0)}, ${fmtSign(m.ny, 0)})`;
+      outE.textContent = `Speed: ${Math.round(oldSpeed)} → ${Math.round(m.newSpeed)}\u00a0px/s (${behavior})`;
+    };
+
+    sAng.inp.addEventListener("input", render);
+    sThr.inp.addEventListener("input", render);
+    render();
+  })();
+
+  (function initBounce() {
+    const mount = document.getElementById("bounce-controls");
+    if (!mount) return;
+    let wall = "right";
+
+    const btnGroup = document.createElement("div");
+    btnGroup.className = "ctrl-group";
+    const btnRight = document.createElement("button");
+    btnRight.type = "button";
+    btnRight.className = "ctrl-btn";
+    btnRight.textContent = "Right wall";
+    btnRight.setAttribute("aria-pressed", "true");
+
+    const btnTop = document.createElement("button");
+    btnTop.type = "button";
+    btnTop.className = "ctrl-btn";
+    btnTop.textContent = "Top wall";
+    btnTop.setAttribute("aria-pressed", "false");
+    btnGroup.append(btnRight, btnTop);
+
+    const sliderWrap = document.createElement("div");
+    sliderWrap.className = "slider-field";
+    const lbl = document.createElement("label");
+    lbl.htmlFor = "sl-bounce";
+    lbl.textContent = "Incoming angle";
+    const inp = document.createElement("input");
+    inp.type = "range";
+    inp.id = "sl-bounce";
+    inp.min = "15";
+    inp.max = "70";
+    inp.value = "35";
+    const out = document.createElement("output");
+    out.htmlFor = "sl-bounce";
+    out.textContent = "35°";
+    sliderWrap.append(lbl, inp, out);
+
+    mount.append(btnGroup, sliderWrap);
+
+    const hatch = document.getElementById("wb-hatch");
+    const face = document.getElementById("wb-face");
+    const normalLn = document.getElementById("wb-normal-ln");
+    const inN = document.getElementById("wb-in-n");
+    const inP = document.getElementById("wb-in-p");
+    const outN = document.getElementById("wb-out-n");
+    const outP = document.getElementById("wb-out-p");
+    const vIn = document.getElementById("wb-vin");
+    const vOut = document.getElementById("wb-vout");
+    const hit = document.getElementById("wb-hit");
+    const lVin = document.getElementById("wb-lbl-vin");
+    const lVout = document.getElementById("wb-lbl-vout");
+    const lInn = document.getElementById("wb-lbl-inn");
+    const lOutn = document.getElementById("wb-lbl-outn");
+    const lInp = document.getElementById("wb-lbl-inp");
+    const lOutp = document.getElementById("wb-lbl-outp");
+    const lWall = document.getElementById("wb-lbl-wall");
+    const rHead = document.getElementById("wb-rule-head");
+    const r1 = document.getElementById("wb-rule-1");
+    const r1s = document.getElementById("wb-rule-1s");
+    const r2 = document.getElementById("wb-rule-2");
+    const r2s = document.getElementById("wb-rule-2s");
+    const r3 = document.getElementById("wb-rule-3");
+
+    const setLine = (el, x1, y1, x2, y2) => {
+      el.setAttribute("x1", x1.toFixed(1));
+      el.setAttribute("y1", y1.toFixed(1));
+      el.setAttribute("x2", x2.toFixed(1));
+      el.setAttribute("y2", y2.toFixed(1));
+    };
+
+    const render = () => {
+      const deg = Number(inp.value);
+      const rad = (deg * Math.PI) / 180;
+      const speed = 135;
+      out.textContent = deg + "°";
+
+      if (wall === "right") {
+        const hx = 356;
+        const hy = 160;
+        const vx = Math.cos(rad) * speed;
+        const vy = Math.sin(rad) * speed;
+
+        hatch.setAttribute("x", hx);
+        hatch.setAttribute("y", 28);
+        hatch.setAttribute("width", 18);
+        hatch.setAttribute("height", 264);
+        setLine(face, hx, 28, hx, 292);
+        setLine(normalLn, hx - 180, hy, hx, hy);
+
+        setLine(vIn, hx - vx, hy - vy, hx, hy);
+        setLine(vOut, hx, hy, hx - vx, hy + vy);
+        setLine(inN, hx - vx, hy - vy, hx, hy - vy);
+        setLine(inP, hx, hy - vy, hx, hy);
+        setLine(outN, hx, hy + vy, hx - vx, hy + vy);
+        setLine(outP, hx, hy, hx, hy + vy);
+
+        hit.setAttribute("cx", hx);
+        hit.setAttribute("cy", hy);
+
+        lVin.setAttribute("x", (hx - vx - 14).toFixed(1));
+        lVin.setAttribute("y", (hy - vy + 5).toFixed(1));
+        lVin.setAttribute("text-anchor", "end");
+        lVout.setAttribute("x", (hx - vx - 14).toFixed(1));
+        lVout.setAttribute("y", (hy + vy + 5).toFixed(1));
+        lVout.setAttribute("text-anchor", "end");
+
+        lInn.setAttribute("x", (hx - vx / 2).toFixed(1));
+        lInn.setAttribute("y", (hy - vy - 12).toFixed(1));
+        lInn.setAttribute("text-anchor", "middle");
+        lInn.textContent = "vx = " + fmtPlus(vx);
+
+        lOutn.setAttribute("x", (hx - vx / 2).toFixed(1));
+        lOutn.setAttribute("y", (hy + vy + 22).toFixed(1));
+        lOutn.setAttribute("text-anchor", "middle");
+        lOutn.textContent = "vx = " + fmtPlus(-vx) + " (flips)";
+
+        lInp.setAttribute("x", hx + 28);
+        lInp.setAttribute("y", (hy - vy / 2 + 4).toFixed(1));
+        lInp.setAttribute("text-anchor", "start");
+        lInp.textContent = "vy = " + fmtPlus(vy);
+
+        lOutp.setAttribute("x", hx + 28);
+        lOutp.setAttribute("y", (hy + vy / 2 + 4).toFixed(1));
+        lOutp.setAttribute("text-anchor", "start");
+        lOutp.textContent = "vy = " + fmtPlus(vy) + " (same)";
+
+        lWall.setAttribute("x", hx + 9);
+        lWall.setAttribute("y", 20);
+        lWall.setAttribute("text-anchor", "middle");
+        lWall.textContent = "RIGHT WALL";
+
+        rHead.textContent = "SIDE WALL RULE";
+        r1.textContent = "vx = −vx";
+        r1s.textContent = "normal (sideways) flips";
+        r2.textContent = "vy = vy";
+        r2s.textContent = "parallel (vertical) stays";
+        r3.textContent = `angle in = ${deg}° = angle out`;
+      } else {
+        const hx = 252;
+        const hy = 88;
+        const topSpeed = 130;
+        const vx = Math.sin(rad) * topSpeed;
+        const vy = Math.cos(rad) * topSpeed;
+
+        hatch.setAttribute("x", 44);
+        hatch.setAttribute("y", hy - 18);
+        hatch.setAttribute("width", 432);
+        hatch.setAttribute("height", 18);
+        setLine(face, 44, hy, 476, hy);
+        setLine(normalLn, hx, hy, hx, hy + 184);
+
+        setLine(vIn, hx - vx, hy + vy, hx, hy);
+        setLine(vOut, hx, hy, hx + vx, hy + vy);
+        setLine(inN, hx - vx, hy + vy, hx - vx, hy);
+        setLine(inP, hx - vx, hy, hx, hy);
+        setLine(outN, hx + vx, hy, hx + vx, hy + vy);
+        setLine(outP, hx, hy, hx + vx, hy);
+
+        hit.setAttribute("cx", hx);
+        hit.setAttribute("cy", hy);
+
+        lVin.setAttribute("x", (hx - vx - 4).toFixed(1));
+        lVin.setAttribute("y", (hy + vy + 22).toFixed(1));
+        lVin.setAttribute("text-anchor", "end");
+        lVout.setAttribute("x", (hx + vx + 4).toFixed(1));
+        lVout.setAttribute("y", (hy + vy + 22).toFixed(1));
+        lVout.setAttribute("text-anchor", "start");
+
+        lInn.setAttribute("x", (hx - vx - 12).toFixed(1));
+        lInn.setAttribute("y", (hy + vy / 2 + 5).toFixed(1));
+        lInn.setAttribute("text-anchor", "end");
+        lInn.textContent = "vy = " + fmtPlus(-vy);
+
+        if (deg > 42) {
+          lOutn.setAttribute("x", (hx + vx).toFixed(1));
+          lOutn.setAttribute("y", (hy + vy + 42).toFixed(1));
+          lOutn.setAttribute("text-anchor", "end");
+        } else {
+          lOutn.setAttribute("x", (hx + vx + 12).toFixed(1));
+          lOutn.setAttribute("y", (hy + vy / 2 + 5).toFixed(1));
+          lOutn.setAttribute("text-anchor", "start");
+        }
+        lOutn.textContent = "vy = " + fmtPlus(vy) + " (flips)";
+
+        lInp.setAttribute("x", hx - 14);
+        lInp.setAttribute("y", hy - 28);
+        lInp.setAttribute("text-anchor", "end");
+        lInp.textContent = "vx = " + fmtPlus(vx);
+
+        lOutp.setAttribute("x", hx + 14);
+        lOutp.setAttribute("y", hy - 28);
+        lOutp.setAttribute("text-anchor", "start");
+        lOutp.textContent = "vx = " + fmtPlus(vx) + " (same)";
+
+        lWall.setAttribute("x", hx);
+        lWall.setAttribute("y", 26);
+        lWall.setAttribute("text-anchor", "middle");
+        lWall.textContent = "TOP WALL";
+
+        rHead.textContent = "TOP / BOTTOM RULE";
+        r1.textContent = "vy = −vy";
+        r1s.textContent = "normal (vertical) flips";
+        r2.textContent = "vx = vx";
+        r2s.textContent = "parallel (sideways) stays";
+        r3.textContent = `angle in = ${deg}° = angle out`;
+      }
+    };
+
+    btnRight.addEventListener("click", () => {
+      wall = "right";
+      btnRight.setAttribute("aria-pressed", "true");
+      btnTop.setAttribute("aria-pressed", "false");
+      render();
+    });
+    btnTop.addEventListener("click", () => {
+      wall = "top";
+      btnRight.setAttribute("aria-pressed", "false");
+      btnTop.setAttribute("aria-pressed", "true");
+      render();
+    });
+    inp.addEventListener("input", render);
+    render();
+  })();
+})();
+</script>
+</body>
+</html>
